@@ -244,10 +244,85 @@ function Write-TKLog {
     }
 }
 
+function Write-TKIntervention {
+    <#
+    .SYNOPSIS
+        Ajoute une entrée au journal d'intervention (destiné au client).
+    .DESCRIPTION
+        Écrit une ligne JSON (format JSON Lines) dans logs/intervention-<SessionId>.jsonl :
+        horodatage, machine, utilisateur, module, action, cible, type, résultat.
+        Ce journal dit en clair ce qui a été consulté, modifié ou seulement simulé.
+        Si l'environnement n'est pas initialisé ou si l'écriture échoue, un avertissement
+        est émis et la fonction ne plante pas.
+    .PARAMETER Action
+        Ce qui a été fait, en français (ex. « Lecture des disques »).
+    .PARAMETER Cible
+        Sur quoi porte l'action (ex. « C: », « Client DNS »).
+    .PARAMETER Type
+        Consultation, Modification ou Simulation.
+    .PARAMETER Resultat
+        Résultat en quelques mots (ex. « OK », « 2 disques », « Non exécuté »).
+    .PARAMETER Module
+        Nom du module. Par défaut : variable d'environnement TK_MODULE, sinon « TechKnife ».
+    .EXAMPLE
+        Write-TKIntervention -Action 'Lecture des disques' -Cible 'C:' -Type Consultation -Resultat 'OK'
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Action,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Cible,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Consultation', 'Modification', 'Simulation')]
+        [string] $Type,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Resultat,
+
+        [string] $Module
+    )
+
+    if (-not $script:TKEnvironnement) {
+        Write-Warning -Message 'Journal d''intervention indisponible : environnement non initialisé (Initialize-TKEnvironment).'
+        return
+    }
+    if (-not $Module) {
+        $Module = $env:TK_MODULE
+    }
+    if (-not $Module) {
+        $Module = 'TechKnife'
+    }
+
+    $entree = [ordered]@{
+        horodatage  = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss.fffK', [System.Globalization.CultureInfo]::InvariantCulture)
+        machine     = [System.Environment]::MachineName
+        utilisateur = [System.Environment]::UserName
+        module      = $Module
+        action      = $Action
+        cible       = $Cible
+        type        = $Type
+        resultat    = $Resultat
+    }
+    $ligne = ConvertTo-Json -InputObject $entree -Compress -Depth 5
+    $fichier = Join-Path $script:TKEnvironnement.LogDir ('intervention-' + $script:TKEnvironnement.SessionId + '.jsonl')
+    try {
+        [System.IO.File]::AppendAllText($fichier, $ligne + "`n", $script:TKUtf8SansBom)
+    }
+    catch {
+        Write-Warning -Message "Journal d'intervention non écrit ($fichier) : $($_.Exception.Message)"
+    }
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
     'Initialize-TKEnvironment',
     'Write-TKConsole',
-    'Write-TKLog'
+    'Write-TKLog',
+    'Write-TKIntervention'
 )
