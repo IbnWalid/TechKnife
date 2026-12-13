@@ -12,10 +12,15 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $Path = (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'tests') 'pester')
+    [string] $Path
 )
 
 $ErrorActionPreference = 'Stop'
+
+# $PSScriptRoot est vide dans les valeurs par défaut de param en Windows PowerShell 5.1.
+if (-not $Path) {
+    $Path = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'tests') 'pester'
+}
 
 try {
     Import-Module -Name Pester -MinimumVersion 6.0 -ErrorAction Stop
@@ -35,6 +40,10 @@ $configuration.Output.Verbosity = 'Detailed'
 
 $resultat = Invoke-Pester -Configuration $configuration
 
+if ($null -eq $resultat) {
+    Write-Output 'Tests en échec : Pester n''a produit aucun résultat.'
+    exit 1
+}
 if ($resultat.Result -ne 'Passed' -or $resultat.FailedCount -gt 0) {
     Write-Output "Tests en échec : $($resultat.FailedCount) échec(s), $($resultat.PassedCount) réussi(s)."
     exit 1

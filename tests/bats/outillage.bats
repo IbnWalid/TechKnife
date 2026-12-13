@@ -15,7 +15,11 @@ setup() {
 
 @test "shellcheck accepte un script conforme" {
   propre="${BATS_TEST_TMPDIR}/propre.sh"
-  printf '#!/usr/bin/env bash\ndossier="$1"\nls -- "$dossier"\n' > "$propre"
+  cat > "$propre" <<'SCRIPT'
+#!/usr/bin/env bash
+dossier="$1"
+ls -- "$dossier"
+SCRIPT
   run shellcheck "$propre"
   [ "$status" -eq 0 ]
 }

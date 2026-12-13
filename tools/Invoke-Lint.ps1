@@ -12,10 +12,15 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $Path = (Split-Path -Parent $PSScriptRoot)
+    [string] $Path
 )
 
 $ErrorActionPreference = 'Stop'
+
+# $PSScriptRoot est vide dans les valeurs par défaut de param en Windows PowerShell 5.1.
+if (-not $Path) {
+    $Path = Split-Path -Parent $PSScriptRoot
+}
 
 if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
     Write-Error -Message 'PSScriptAnalyzer est introuvable. Installez-le : Install-Module PSScriptAnalyzer -Scope CurrentUser' -ErrorAction Continue
