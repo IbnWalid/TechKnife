@@ -160,6 +160,15 @@ Describe 'Launch.ps1 (fonctions)' {
         $code | Should -Be 0
         Should -Invoke Invoke-TKModule -Times 1 -Exactly -ParameterFilter { $DryRun -eq $true }
     }
+
+    It 'menu : Q propose le nettoyage du repli en fin de session' {
+        Mock Read-TKHost { 'Q' }
+        Mock Test-TKInteractive { $true }
+        Mock Invoke-TKFallbackCleanup { $false }
+        Mock -ModuleName TechKnife.Core Read-TKHost { 'n' }
+        Invoke-TKMenu -Environnement $script:EnvTK -Modules $script:Modules -Root $script:RacineTK | Should -Be 0
+        Should -Invoke Invoke-TKFallbackCleanup -Times 1 -Exactly
+    }
 }
 
 Describe 'Launch.cmd' {
