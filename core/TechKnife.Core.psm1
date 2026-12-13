@@ -2,6 +2,10 @@
 # Compatible Windows PowerShell 5.1 et PowerShell 7.x (Windows et Linux).
 
 $script:TKVersion = '0.1.0'
+# Environnement de la session courante, renseigné par Initialize-TKEnvironment.
+$script:TKEnvironnement = $null
+# Encodage des journaux : UTF-8 sans BOM (lisible par les outils de collecte).
+$script:TKUtf8SansBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
 
 function Test-TKIsWindows {
     <#
@@ -137,7 +141,7 @@ function Initialize-TKEnvironment {
     $horodatage = Get-Date -Format 'yyyyMMdd-HHmmss'
     $alea = [guid]::NewGuid().ToString('N').Substring(0, 6)
 
-    return [pscustomobject]@{
+    $script:TKEnvironnement = [pscustomobject]@{
         PSTypeName = 'TechKnife.Environnement'
         Root       = $racine
         LogDir     = Join-Path $racine 'logs'
@@ -145,10 +149,338 @@ function Initialize-TKEnvironment {
         IsFallback = $estRepli
         SessionId  = "$horodatage-$alea"
     }
+    # Mémorisé pour les journaux et rapports de la session.
+    return $script:TKEnvironnement
+}
+
+function Write-TKConsole {
+    <#
+    .SYNOPSIS
+        Affiche un message coloré dans la console (fonction d'interface).
+    .DESCRIPTION
+        Seule fonction du socle autorisée à utiliser Write-Host : l'affichage console
+        est destiné au technicien et ne doit pas polluer le flux de sortie des fonctions.
+    .PARAMETER Message
+        Texte à afficher.
+    .PARAMETER Level
+        Info, Warning, Error, Success ou Debug : détermine le préfixe et la couleur.
+    .EXAMPLE
+        Write-TKConsole -Message 'Diagnostic terminé' -Level Success
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '',
+        Justification = 'Fonction d''affichage console : seul usage autorisé de Write-Host dans TechKnife.')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Message,
+
+        [ValidateSet('Info', 'Warning', 'Error', 'Success', 'Debug')]
+        [string] $Level = 'Info'
+    )
+
+    $styles = @{
+        Info    = @{ Prefixe = '[i]'; Couleur = 'Gray' }
+        Warning = @{ Prefixe = '[!]'; Couleur = 'Yellow' }
+        Error   = @{ Prefixe = '[X]'; Couleur = 'Red' }
+        Success = @{ Prefixe = '[OK]'; Couleur = 'Green' }
+        Debug   = @{ Prefixe = '[.]'; Couleur = 'DarkGray' }
+    }
+    $style = $styles[$Level]
+    Write-Host -Object ($style.Prefixe + ' ' + $Message) -ForegroundColor $style.Couleur
+}
+
+function Write-TKLog {
+    <#
+    .SYNOPSIS
+        Écrit un message dans le journal technique de TechKnife.
+    .DESCRIPTION
+        Ajoute une ligne « horodatage ISO 8601 [NIVEAU] message » dans
+        logs/techknife-AAAAMMJJ.log (UTF-8 sans BOM) et l'affiche dans la console
+        via Write-TKConsole. Le niveau Debug n'est affiché que si TK_DEBUG vaut 1.
+        Si le fichier ne peut pas être écrit (ou si l'environnement n'est pas
+        initialisé), la fonction ne plante jamais : le message reste affiché.
+    .PARAMETER Message
+        Texte à journaliser.
+    .PARAMETER Level
+        Info (par défaut), Warning, Error, Success ou Debug.
+    .PARAMETER NoConsole
+        N'affiche rien dans la console (écriture dans le fichier seulement).
+    .EXAMPLE
+        Write-TKLog -Message 'Lecture des disques' -Level Info
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Message,
+
+        [ValidateSet('Info', 'Warning', 'Error', 'Success', 'Debug')]
+        [string] $Level = 'Info',
+
+        [switch] $NoConsole
+    )
+
+    $horodatage = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss.fffK', [System.Globalization.CultureInfo]::InvariantCulture)
+    $ligne = $horodatage + ' [' + $Level.ToUpperInvariant() + '] ' + $Message
+
+    if ($script:TKEnvironnement) {
+        $nomFichier = 'techknife-' + (Get-Date -Format 'yyyyMMdd') + '.log'
+        $fichier = Join-Path $script:TKEnvironnement.LogDir $nomFichier
+        try {
+            [System.IO.File]::AppendAllText($fichier, $ligne + [System.Environment]::NewLine, $script:TKUtf8SansBom)
+        }
+        catch {
+            Write-Verbose -Message "Journal non écrit ($fichier) : $($_.Exception.Message)"
+        }
+    }
+
+    $afficher = -not $NoConsole
+    if ($Level -eq 'Debug' -and $env:TK_DEBUG -ne '1') {
+        $afficher = $false
+    }
+    if ($afficher) {
+        Write-TKConsole -Message $Message -Level $Level
+    }
+}
+
+function Write-TKIntervention {
+    <#
+    .SYNOPSIS
+        Ajoute une entrée au journal d'intervention (destiné au client).
+    .DESCRIPTION
+        Écrit une ligne JSON (format JSON Lines) dans logs/intervention-<SessionId>.jsonl :
+        horodatage, machine, utilisateur, module, action, cible, type, résultat.
+        Ce journal dit en clair ce qui a été consulté, modifié ou seulement simulé.
+        Si l'environnement n'est pas initialisé ou si l'écriture échoue, un avertissement
+        est émis et la fonction ne plante pas.
+    .PARAMETER Action
+        Ce qui a été fait, en français (ex. « Lecture des disques »).
+    .PARAMETER Cible
+        Sur quoi porte l'action (ex. « C: », « Client DNS »).
+    .PARAMETER Type
+        Consultation, Modification ou Simulation.
+    .PARAMETER Resultat
+        Résultat en quelques mots (ex. « OK », « 2 disques », « Non exécuté »).
+    .PARAMETER Module
+        Nom du module. Par défaut : variable d'environnement TK_MODULE, sinon « TechKnife ».
+    .EXAMPLE
+        Write-TKIntervention -Action 'Lecture des disques' -Cible 'C:' -Type Consultation -Resultat 'OK'
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Action,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Cible,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Consultation', 'Modification', 'Simulation')]
+        [string] $Type,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Resultat,
+
+        [string] $Module
+    )
+
+    if (-not $script:TKEnvironnement) {
+        Write-Warning -Message 'Journal d''intervention indisponible : environnement non initialisé (Initialize-TKEnvironment).'
+        return
+    }
+    if (-not $Module) {
+        $Module = $env:TK_MODULE
+    }
+    if (-not $Module) {
+        $Module = 'TechKnife'
+    }
+
+    $entree = [ordered]@{
+        horodatage  = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss.fffK', [System.Globalization.CultureInfo]::InvariantCulture)
+        machine     = [System.Environment]::MachineName
+        utilisateur = [System.Environment]::UserName
+        module      = $Module
+        action      = $Action
+        cible       = $Cible
+        type        = $Type
+        resultat    = $Resultat
+    }
+    $ligne = ConvertTo-Json -InputObject $entree -Compress -Depth 5
+    $fichier = Join-Path $script:TKEnvironnement.LogDir ('intervention-' + $script:TKEnvironnement.SessionId + '.jsonl')
+    try {
+        [System.IO.File]::AppendAllText($fichier, $ligne + "`n", $script:TKUtf8SansBom)
+    }
+    catch {
+        Write-Warning -Message "Journal d'intervention non écrit ($fichier) : $($_.Exception.Message)"
+    }
+}
+
+function Export-TKIntervention {
+    <#
+    .SYNOPSIS
+        Produit le résumé lisible du journal d'intervention d'une session.
+    .DESCRIPTION
+        Lit logs/intervention-<SessionId>.jsonl et écrit un résumé en français pour le
+        client, en texte ou en HTML autonome (sans script ni ressource externe), dans
+        l'ordre : ce qui a été consulté, ce qui a été modifié, ce qui a été seulement simulé.
+    .PARAMETER SessionId
+        Identifiant de session (format AAAAMMJJ-HHMMSS-xxxxxx).
+    .PARAMETER Format
+        Txt ou Html.
+    .PARAMETER LogDir
+        Dossier des journaux. Par défaut : celui de la session initialisée.
+    .PARAMETER OutputDirectory
+        Dossier de sortie. Par défaut : le dossier des rapports de la session initialisée.
+    .OUTPUTS
+        System.IO.FileInfo du résumé produit.
+    .EXAMPLE
+        Export-TKIntervention -SessionId $environnement.SessionId -Format Html
+    #>
+    [CmdletBinding()]
+    [OutputType([System.IO.FileInfo])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidatePattern('^\d{8}-\d{6}-[0-9a-f]{6}$')]
+        [string] $SessionId,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Txt', 'Html')]
+        [string] $Format,
+
+        [string] $LogDir,
+
+        [string] $OutputDirectory
+    )
+
+    if (-not $LogDir -and $script:TKEnvironnement) {
+        $LogDir = $script:TKEnvironnement.LogDir
+    }
+    if (-not $OutputDirectory -and $script:TKEnvironnement) {
+        $OutputDirectory = $script:TKEnvironnement.ReportDir
+    }
+    if (-not $LogDir -or -not $OutputDirectory) {
+        throw 'Dossiers inconnus : initialisez l''environnement (Initialize-TKEnvironment) ou précisez -LogDir et -OutputDirectory.'
+    }
+
+    $source = Join-Path $LogDir ('intervention-' + $SessionId + '.jsonl')
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+        Write-Error -Message "Journal d'intervention introuvable : $source"
+        return
+    }
+
+    $entrees = @()
+    foreach ($ligne in [System.IO.File]::ReadAllLines($source, $script:TKUtf8SansBom)) {
+        if (-not $ligne.Trim()) {
+            continue
+        }
+        try {
+            $entrees += ($ligne | ConvertFrom-Json)
+        }
+        catch {
+            Write-Verbose -Message "Ligne ignorée (JSON invalide) : $ligne"
+        }
+    }
+
+    $categories = @(
+        @{ Type = 'Consultation'; Titre = 'Ce qui a été consulté' },
+        @{ Type = 'Modification'; Titre = 'Ce qui a été modifié' },
+        @{ Type = 'Simulation'; Titre = 'Ce qui a été seulement simulé' }
+    )
+    $machine = [System.Environment]::MachineName
+    $utilisateur = [System.Environment]::UserName
+    if ($entrees.Count -gt 0) {
+        $machine = [string] $entrees[0].machine
+        $utilisateur = [string] $entrees[0].utilisateur
+    }
+    $date = Get-Date -Format 'dd/MM/yyyy HH:mm'
+
+    # Heure HH:mm:ss : ConvertFrom-Json renvoie une chaîne en 5.1, un DateTime en 7.
+    $heureDe = {
+        param($Valeur)
+        if ($Valeur -is [datetime]) {
+            return $Valeur.ToString('HH:mm:ss')
+        }
+        $texte = [string] $Valeur
+        if ($texte.Length -ge 19) {
+            return $texte.Substring(11, 8)
+        }
+        return $texte
+    }
+
+    if ($Format -eq 'Txt') {
+        $lignes = New-Object -TypeName System.Collections.Generic.List[string]
+        $lignes.Add('Journal d''intervention TechKnife')
+        $lignes.Add("Machine : $machine - Utilisateur : $utilisateur")
+        $lignes.Add("Session : $SessionId - Résumé établi le $date")
+        foreach ($categorie in $categories) {
+            $lignes.Add('')
+            $lignes.Add($categorie.Titre)
+            $lignes.Add(('-' * $categorie.Titre.Length))
+            $selection = @($entrees | Where-Object { $_.type -eq $categorie.Type })
+            if ($selection.Count -eq 0) {
+                $lignes.Add('Rien.')
+            }
+            foreach ($e in $selection) {
+                $heure = & $heureDe $e.horodatage
+                $lignes.Add("- $heure : $($e.action) - $($e.cible) - $($e.resultat) ($($e.module))")
+            }
+        }
+        $contenu = ($lignes -join [System.Environment]::NewLine) + [System.Environment]::NewLine
+        $sortie = Join-Path $OutputDirectory ('intervention-' + $SessionId + '.txt')
+    }
+    else {
+        $enc = { param($Texte) [System.Net.WebUtility]::HtmlEncode([string] $Texte) }
+        $sb = New-Object -TypeName System.Text.StringBuilder
+        $null = $sb.AppendLine('<!DOCTYPE html>')
+        $null = $sb.AppendLine('<html lang="fr"><head><meta charset="utf-8">')
+        $null = $sb.AppendLine('<title>Journal d''intervention TechKnife</title>')
+        $null = $sb.AppendLine('<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:900px;margin:2em auto;color:#222}' +
+            'h1{font-size:1.5em}h2{font-size:1.15em;border-bottom:1px solid #999;margin-top:1.6em}' +
+            'table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}' +
+            '.meta{color:#555}@media print{body{margin:0}}</style>')
+        $null = $sb.AppendLine('</head><body>')
+        $null = $sb.AppendLine('<h1>Journal d''intervention TechKnife</h1>')
+        $null = $sb.AppendLine('<p class="meta">Machine : ' + (& $enc $machine) + ' - Utilisateur : ' + (& $enc $utilisateur) +
+            '<br>Session : ' + (& $enc $SessionId) + ' - Résumé établi le ' + (& $enc $date) + '</p>')
+        foreach ($categorie in $categories) {
+            # Titres : constantes du code, sans donnée externe (HtmlEncode transformerait les accents en entités).
+            $null = $sb.AppendLine('<h2>' + $categorie.Titre + '</h2>')
+            $selection = @($entrees | Where-Object { $_.type -eq $categorie.Type })
+            if ($selection.Count -eq 0) {
+                $null = $sb.AppendLine('<p>Rien.</p>')
+                continue
+            }
+            $null = $sb.AppendLine('<table><tr><th>Heure</th><th>Action</th><th>Cible</th><th>Résultat</th><th>Module</th></tr>')
+            foreach ($e in $selection) {
+                $heure = & $heureDe $e.horodatage
+                $null = $sb.AppendLine('<tr><td>' + (& $enc $heure) + '</td><td>' + (& $enc $e.action) + '</td><td>' +
+                    (& $enc $e.cible) + '</td><td>' + (& $enc $e.resultat) + '</td><td>' + (& $enc $e.module) + '</td></tr>')
+            }
+            $null = $sb.AppendLine('</table>')
+        }
+        $null = $sb.AppendLine('</body></html>')
+        $contenu = $sb.ToString()
+        $sortie = Join-Path $OutputDirectory ('intervention-' + $SessionId + '.html')
+    }
+
+    if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
+    }
+    # UTF-8 avec BOM : affichage correct des accents dans les éditeurs Windows anciens.
+    $utf8AvecBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true
+    [System.IO.File]::WriteAllText($sortie, $contenu, $utf8AvecBom)
+    return (Get-Item -LiteralPath $sortie)
 }
 
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
-    'Initialize-TKEnvironment'
+    'Initialize-TKEnvironment',
+    'Write-TKConsole',
+    'Write-TKLog',
+    'Write-TKIntervention',
+    'Export-TKIntervention'
 )

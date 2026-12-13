@@ -19,3 +19,9 @@ Chaque entrée : Pourquoi / Alternatives / Compromis.
 - **Pourquoi** : sur une clé USB verrouillée, TechKnife doit continuer à fonctionner ; il se replie dans `TEMP\TechKnife` (ou `${TMPDIR:-/tmp}/TechKnife`), le signale et l'indique dans `IsFallback`. Le SessionId `yyyyMMdd-HHmmss-xxxxxx` (6 hexadécimaux aléatoires) trie les sessions par date et ne contient que des caractères valides en FAT32.
 - **Alternatives** : échouer net si la clé est en lecture seule (inutilisable en intervention) ; écrire dans le profil utilisateur (laisse des traces durables chez le client) ; GUID complet comme SessionId (illisible, ni tri ni date).
 - **Compromis** : en repli, journaux et rapports restent sur la machine du client jusqu'au nettoyage de fin de session ; l'écriture est vérifiée par un fichier sonde créé puis supprimé aussitôt.
+
+## DEC-013 — Journal d'intervention en JSON Lines
+
+- **Pourquoi** : une ligne JSON par action (`logs/intervention-<SessionId>.jsonl`, UTF-8 sans BOM) se lit par une machine, s'ajoute sans relire le fichier, peut être collectée tel quel par un agent Wazuh, et sert de source unique au résumé client (`Export-TKIntervention`, Txt ou Html).
+- **Alternatives** : un seul document JSON (à réécrire entièrement à chaque action, corrompu en cas de coupure) ; CSV (échappement fragile, pas de typage) ; journal d'événements Windows (écriture sur la machine du client, droits requis, pas de Linux).
+- **Compromis** : le fichier brut n'est pas fait pour le client ; c'est le résumé exporté (consulté, modifié, simulé) qui lui est remis. Un fichier partiellement écrit perd au plus sa dernière ligne, ignorée à la lecture.
