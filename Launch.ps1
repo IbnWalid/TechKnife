@@ -2,10 +2,15 @@
 .SYNOPSIS
     Launcher de TechKnife : menu des modules de diagnostic et de maintenance.
 .DESCRIPTION
-    Affiche la version, le statut administrateur, le dossier des journaux et un menu
-    numéroté des modules (par catégorie, avec niveau et marqueurs [ADMIN] / [MODIFIE]).
-    Touches : un numéro lance le module, S active ou coupe la simulation, ? affiche
-    l'aide, Q quitte (avec proposition d'export du journal d'intervention).
+    Affiche une bannière encadrée (machine, système, utilisateur, domaine, droits,
+    simulation, journaux, session) et un menu numéroté des modules par catégorie (niveau,
+    marqueurs [ADMIN] / [MODIFIE] ; modules [ADMIN] grisés sans les droits).
+    Touches : 0 lance le bilan rapide (tous les diagnostics N1 en lecture seule, un seul
+    rapport), un numéro lance le module, S active ou coupe la simulation, ? affiche l'aide,
+    Q quitte (export du journal d'intervention, nettoyage du repli éventuel).
+    Après un module de diagnostic : récapitulatif sur une ligne, puis D (détail),
+    R (ouvrir le rapport) ou Entrée (retour au menu).
+    Aucune couleur si la sortie est redirigée ou si la variable NO_COLOR est définie.
 
     Chaque module tourne dans un processus enfant (même exécutable PowerShell que le
     launcher, -NoProfile -ExecutionPolicy Bypass en portée processus, -File, et -DryRun
@@ -15,12 +20,16 @@
       TK_SESSION_ID  identifiant de la session (journaux et rapports communs) ;
       TK_ROOT        dossier de TechKnife ;
       TK_MODULE      nom du module (pour le journal d'intervention) ;
-      TK_DRY_RUN     1 si la simulation est active, sinon 0.
+      TK_MODULE_ID   identifiant du module (nom du fichier sans extension) ;
+      TK_DRY_RUN     1 si la simulation est active, sinon 0 ;
+      TK_QUICKSCAN   1 pendant le bilan rapide (le module n'affiche que son récapitulatif).
 .PARAMETER List
     Affiche la liste des modules disponibles puis quitte.
 .PARAMETER Module
     Lance directement un module (nom de fichier sans extension ou nom affiché) puis quitte
     avec son code retour.
+.PARAMETER QuickScan
+    Lance le bilan rapide (sans menu) puis quitte.
 .PARAMETER DryRun
     Démarre en mode simulation : aucun module ne modifie le système.
 .PARAMETER Root
@@ -29,12 +38,16 @@
     .\Launch.ps1
 .EXAMPLE
     .\Launch.ps1 -Module Get-TKSystemInfo -DryRun
+.EXAMPLE
+    .\Launch.ps1 -QuickScan
 #>
 [CmdletBinding()]
 param(
     [switch] $List,
 
     [string] $Module,
+
+    [switch] $QuickScan,
 
     [switch] $DryRun,
 
@@ -47,10 +60,8 @@ $script:TKDossierLauncher = $PSScriptRoot
 function Write-TKMenuLine {
     <#
     .SYNOPSIS
-        Affiche une ligne du menu (fonction d'interface).
+        Affiche une ligne du menu (sans couleur si NO_COLOR ou sortie redirigée).
     #>
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '',
-        Justification = 'Fonction d''affichage du menu : seul usage autorisé de Write-Host dans le launcher.')]
     [CmdletBinding()]
     param(
         [AllowEmptyString()]
@@ -59,7 +70,7 @@ function Write-TKMenuLine {
         [string] $Color = 'Gray'
     )
 
-    Write-Host -Object $Text -ForegroundColor $Color
+    Write-TKCheckText -Text $Text -Color $Color
 }
 
 function Format-TKModuleLine {
@@ -97,13 +108,18 @@ function Get-TKModuleCommand {
         [Parameter(Mandatory = $true)]
         $Info,
 
-        [switch] $DryRun
+        [switch] $DryRun,
+
+        [switch] $QuickScan
     )
 
     if ($Info.Type -eq 'Bash') {
         $arguments = @($Info.Path)
         if ($DryRun) {
             $arguments += '--dry-run'
+        }
+        if ($QuickScan) {
+            $arguments += @('--report', 'none')
         }
         return @{ Executable = 'bash'; Arguments = $arguments }
     }
@@ -113,6 +129,10 @@ function Get-TKModuleCommand {
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Info.Path)
     if ($DryRun) {
         $arguments += '-DryRun'
+    }
+    if ($QuickScan) {
+        # Bilan rapide : un seul rapport commun, pas de rapport par module.
+        $arguments += @('-Report', 'None')
     }
     $executable = Join-Path $PSHOME 'pwsh'
     if ($PSVersionTable.PSEdition -ne 'Core') {
@@ -145,7 +165,9 @@ function Invoke-TKModule {
         [Parameter(Mandatory = $true)]
         [string] $Root,
 
-        [switch] $DryRun
+        [switch] $DryRun,
+
+        [switch] $QuickScan
     )
 
     if ($Info.RequiresAdmin -and -not $DryRun -and -not (Test-TKAdmin)) {
@@ -154,15 +176,27 @@ function Invoke-TKModule {
         return 2
     }
 
-    $commande = Get-TKModuleCommand -Info $Info -DryRun:$DryRun
+    $commande = Get-TKModuleCommand -Info $Info -DryRun:$DryRun -QuickScan:$QuickScan
     $variables = @{
         TK_SESSION_ID = $Environnement.SessionId
         TK_ROOT       = $Root
         TK_MODULE     = $Info.Name
+        TK_MODULE_ID  = $Info.Id
         TK_DRY_RUN    = '0'
+        TK_QUICKSCAN  = '0'
     }
     if ($DryRun) {
         $variables.TK_DRY_RUN = '1'
+    }
+    if ($QuickScan) {
+        $variables.TK_QUICKSCAN = '1'
+    }
+    # Résultats d'un lancement précédent dans la même session : remplacés par ce lancement.
+    $base = Join-Path $Environnement.LogDir ('resultats-' + ($Info.Id -replace '[^A-Za-z0-9-]', '-') + '-' + $Environnement.SessionId)
+    foreach ($extension in '.json', '.tsv', '.rapport') {
+        if (Test-Path -LiteralPath ($base + $extension) -PathType Leaf) {
+            Remove-Item -LiteralPath ($base + $extension) -Force -ErrorAction SilentlyContinue
+        }
     }
     $sauvegarde = @{}
     foreach ($nom in $variables.Keys) {
@@ -208,7 +242,8 @@ function Invoke-TKModule {
 function Show-TKBanner {
     <#
     .SYNOPSIS
-        Affiche la bannière : version, session, droits, journaux et simulation.
+        Affiche la bannière encadrée : machine, système, utilisateur, domaine, droits,
+        simulation, journaux et session.
     #>
     [CmdletBinding()]
     param(
@@ -218,24 +253,11 @@ function Show-TKBanner {
         [bool] $Simulation
     )
 
-    $admin = 'non'
-    if (Test-TKAdmin) {
-        $admin = 'oui'
+    # Lues une seule fois par session (requêtes CIM).
+    if (-not $script:TKHote) {
+        $script:TKHote = Get-TKHostInfo
     }
-    Write-TKMenuLine -Text '==========================================================' -Color Cyan
-    Write-TKMenuLine -Text ("  TechKnife $(Get-TKVersion) - boîte à outils du technicien") -Color Cyan
-    Write-TKMenuLine -Text '==========================================================' -Color Cyan
-    Write-TKMenuLine -Text ("  Session : $($Environnement.SessionId)    Droits administrateur : $admin")
-    Write-TKMenuLine -Text ("  Journaux : $($Environnement.LogDir)")
-    if ($Environnement.IsFallback) {
-        Write-TKMenuLine -Text '  (repli dans le dossier temporaire : le dossier de TechKnife est en lecture seule)' -Color Yellow
-    }
-    if ($Simulation) {
-        Write-TKMenuLine -Text '  Simulation : ACTIVE (aucune modification du système)' -Color Green
-    }
-    else {
-        Write-TKMenuLine -Text '  Simulation : inactive (les modules [MODIFIE] demanderont confirmation)' -Color Yellow
-    }
+    Write-TKLines -Lines (Format-TKBanner -HostInfo $script:TKHote -Environnement $Environnement -Simulation $Simulation -Admin (Test-TKAdmin))
     Write-TKMenuLine -Text ''
 }
 
@@ -248,7 +270,11 @@ function Show-TKHelp {
     param()
 
     Write-TKMenuLine -Text 'Aide' -Color Cyan
+    Write-TKMenuLine -Text '  0      : bilan rapide, tous les diagnostics N1 en lecture seule, un seul rapport.'
     Write-TKMenuLine -Text '  Numéro : lance le module correspondant dans un processus séparé.'
+    Write-TKMenuLine -Text '  Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport.'
+    Write-TKMenuLine -Text '  Résultats : [ OK ] correct, [ ! ] à surveiller, [ X ] critique, [ i ] information,'
+    Write-TKMenuLine -Text '              [ ? ] non vérifié (droits ou élément absent, la raison est indiquée).'
     Write-TKMenuLine -Text '  S      : active ou coupe la simulation (rien n''est modifié, tout est journalisé).'
     Write-TKMenuLine -Text '  ?      : affiche cette aide.'
     Write-TKMenuLine -Text '  Q      : quitte et propose d''exporter le journal d''intervention pour le client.'
@@ -274,17 +300,143 @@ function Show-TKModuleList {
         Write-TKMenuLine -Text '  Aucun module disponible pour cette plateforme.' -Color Yellow
         return
     }
-    $categorie = $null
-    for ($i = 0; $i -lt $Modules.Count; $i++) {
-        $info = $Modules[$i]
-        if ($info.Category -ne $categorie) {
-            $categorie = $info.Category
-            Write-TKMenuLine -Text ''
-            Write-TKMenuLine -Text ('  ' + $categorie) -Color Cyan
+    Write-TKLines -Lines (Format-TKMenu -Modules $Modules -Admin (Test-TKAdmin))
+}
+
+function Show-TKResultsMenu {
+    <#
+    .SYNOPSIS
+        Récapitulatif d'un résultat (une ligne), puis D (détail), R (rapport) ou Entrée.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $Results,
+
+        [switch] $Interactive
+    )
+
+    $checks = @($Results.Checks)
+    Write-TKMenuLine -Text ''
+    Write-TKMenuLine -Text ('  Bilan : ' + (Format-TKCheckSummary -Checks $checks)) -Color Cyan
+    $rapports = @($Results.Reports | Where-Object { $_ })
+    if ($rapports.Count -gt 0) {
+        Write-TKMenuLine -Text ('  Rapport : ' + $rapports[0])
+    }
+    if (-not $Interactive) {
+        return
+    }
+    while ($true) {
+        $choix = ([string] (Read-TKHost -Prompt 'Voir le détail (D) · Ouvrir le rapport (R) · Retour (Entrée)')).Trim()
+        if (-not $choix) {
+            return
         }
-        Write-TKMenuLine -Text (('  {0,3}. ' -f ($i + 1)) + (Format-TKModuleLine -Info $info))
+        if ($choix -eq 'D' -or $choix -eq 'd') {
+            Show-TKCheckResults -Checks $checks -Detail -NoSummary
+        }
+        elseif ($choix -eq 'R' -or $choix -eq 'r') {
+            if ($rapports.Count -gt 0) {
+                Open-TKPath -Path $rapports[0]
+            }
+            else {
+                Write-TKMenuLine -Text '  Aucun rapport pour ce module.' -Color Yellow
+            }
+        }
+    }
+}
+
+function Show-TKModuleOutcome {
+    <#
+    .SYNOPSIS
+        Après un module : relit ses vérifications et affiche le récapitulatif (et D/R en interactif).
+        Ne fait rien pour un module qui ne produit pas de vérifications.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $Info,
+
+        [Parameter(Mandatory = $true)]
+        $Environnement,
+
+        [switch] $Interactive
+    )
+
+    $resultats = Get-TKModuleResults -ModuleId $Info.Id -SessionId $Environnement.SessionId -LogDir $Environnement.LogDir
+    if (-not $resultats) {
+        return
+    }
+    Show-TKResultsMenu -Results $resultats -Interactive:$Interactive
+}
+
+function Invoke-TKQuickScan {
+    <#
+    .SYNOPSIS
+        Bilan rapide : enchaîne les diagnostics N1 en lecture seule et produit un seul rapport.
+    .DESCRIPTION
+        Chaque module tourne dans son processus enfant, sans rapport individuel et sans
+        détail à l'écran (TK_QUICKSCAN=1). Les vérifications sont ensuite réunies dans un
+        rapport « Bilan rapide » (résumé pour le dirigeant, points critiques, points à
+        surveiller, détail), puis un tableau de synthèse s'affiche. Renvoie 0.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [AllowEmptyCollection()]
+        [object[]] $Modules = @(),
+
+        [Parameter(Mandatory = $true)]
+        $Environnement,
+
+        [Parameter(Mandatory = $true)]
+        [string] $Root,
+
+        [switch] $DryRun,
+
+        [switch] $Interactive
+    )
+
+    $eligibles = @($Modules | Where-Object { Test-TKQuickScanModule -Info $_ })
+    if ($eligibles.Count -eq 0) {
+        Write-TKLog -Level Warning -Message 'Bilan rapide : aucun module de diagnostic N1 disponible sur cette machine.'
+        return 0
     }
     Write-TKMenuLine -Text ''
+    Write-TKMenuLine -Text ('  Bilan rapide : ' + $eligibles.Count + ' diagnostic(s), en lecture seule') -Color Cyan
+    $resultats = New-Object -TypeName System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $eligibles.Count; $i++) {
+        $info = $eligibles[$i]
+        Write-Progress -Activity 'Bilan rapide' -Status $info.Name -PercentComplete ([int] (100 * $i / $eligibles.Count))
+        Write-TKMenuLine -Text ('  [' + ($i + 1) + '/' + $eligibles.Count + '] ' + $info.Name) -Color Gray
+        $code = Invoke-TKModule -Info $info -Environnement $Environnement -Root $Root -DryRun:$DryRun -QuickScan
+        $r = Get-TKModuleResults -ModuleId $info.Id -SessionId $Environnement.SessionId -LogDir $Environnement.LogDir
+        if ($r) {
+            if (-not $r.Title -or $r.Title -eq $info.Id) {
+                $r.Title = $info.Name
+            }
+            $resultats.Add($r)
+        }
+        else {
+            $resultats.Add([pscustomobject]@{
+                    Title  = $info.Name
+                    Checks = @(New-TKCheck -Id ($info.Id + '-module') -Category $info.Category -Name $info.Name -Status NonVerifie `
+                            -Finding "Le module « $($info.Name) » n'a pas produit de résultat (code retour $code)." `
+                            -Advice 'Relancer ce module seul depuis le menu pour voir le message.', 'Consulter le journal technique (dossier logs).')
+                })
+        }
+    }
+    Write-Progress -Activity 'Bilan rapide' -Completed
+
+    $tous = @($resultats | ForEach-Object { @($_.Checks) })
+    $rapports = @(New-TKReport -Title 'Bilan rapide' -Checks $tous -Format Html | ForEach-Object { $_.FullName })
+    $null = Save-TKCheckResults -Checks $tous -ModuleId 'bilan-rapide' -Title 'Bilan rapide' -SessionId $Environnement.SessionId `
+        -LogDir $Environnement.LogDir -ReportPaths $rapports
+    Write-TKMenuLine -Text ''
+    foreach ($ligne in (Format-TKQuickScanTable -Results $resultats.ToArray())) {
+        Write-TKMenuLine -Text ('  ' + $ligne)
+    }
+    Show-TKResultsMenu -Results ([pscustomobject]@{ Checks = $tous; Reports = $rapports }) -Interactive:$Interactive
+    return 0
 }
 
 function Invoke-TKMenu {
@@ -311,13 +463,22 @@ function Invoke-TKMenu {
     while ($true) {
         Show-TKBanner -Environnement $Environnement -Simulation $simulation
         Show-TKModuleList -Modules $Modules
-        $choix = ([string] (Read-TKHost -Prompt 'Choix (numéro, S = simulation, ? = aide, Q = quitter)')).Trim()
+        $choix = ([string] (Read-TKHost -Prompt 'Choix (0 = bilan rapide, numéro, S = simulation, ? = aide, Q = quitter)')).Trim()
 
-        if ($choix -match '^[0-9]+$') {
+        if ($choix -eq '0') {
+            $null = Invoke-TKQuickScan -Modules $Modules -Environnement $Environnement -Root $Root -DryRun:$simulation -Interactive
+        }
+        elseif ($choix -match '^[0-9]{1,6}$') {
             $index = [int] $choix - 1
             if ($index -ge 0 -and $index -lt $Modules.Count) {
                 $null = Invoke-TKModule -Info $Modules[$index] -Environnement $Environnement -Root $Root -DryRun:$simulation
-                $null = Read-TKHost -Prompt 'Entrée pour revenir au menu'
+                $resultats = Get-TKModuleResults -ModuleId $Modules[$index].Id -SessionId $Environnement.SessionId -LogDir $Environnement.LogDir
+                if ($resultats) {
+                    Show-TKResultsMenu -Results $resultats -Interactive
+                }
+                else {
+                    $null = Read-TKHost -Prompt 'Entrée pour revenir au menu'
+                }
             }
             else {
                 Write-TKLog -Level Warning -Message "Numéro inconnu : $choix"
@@ -369,6 +530,8 @@ function Invoke-TKLauncher {
 
         [string] $Module,
 
+        [switch] $QuickScan,
+
         [switch] $DryRun,
 
         [string] $Root
@@ -406,7 +569,13 @@ function Invoke-TKLauncher {
             Write-TKLog -Level Error -Message "Module introuvable : $Module (voir -List)."
             return 1
         }
-        return (Invoke-TKModule -Info $cible[0] -Environnement $environnement -Root $Root -DryRun:$DryRun)
+        $code = Invoke-TKModule -Info $cible[0] -Environnement $environnement -Root $Root -DryRun:$DryRun
+        Show-TKModuleOutcome -Info $cible[0] -Environnement $environnement
+        return $code
+    }
+
+    if ($QuickScan) {
+        return (Invoke-TKQuickScan -Modules $modules -Environnement $environnement -Root $Root -DryRun:$DryRun)
     }
 
     if (-not (Test-TKInteractive)) {
@@ -417,5 +586,5 @@ function Invoke-TKLauncher {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    exit (Invoke-TKLauncher -List:$List -Module $Module -DryRun:$DryRun -Root $Root)
+    exit (Invoke-TKLauncher -List:$List -Module $Module -QuickScan:$QuickScan -DryRun:$DryRun -Root $Root)
 }

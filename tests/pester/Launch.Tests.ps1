@@ -31,6 +31,17 @@ BeforeAll {
         & $ecrire 'Plante.ps1' ((& $entete 'Module qui plante' 'false' 'false') + @('throw ''panne simulée''') )
         & $ecrire 'Sortie.ps1' ((& $entete 'Module code 3' 'false' 'false') + @('exit 3'))
         & $ecrire 'Admin.ps1' ((& $entete 'Module admin' 'true' 'true') + @('Write-Output ''MODULE-ADMIN''', 'exit 0'))
+        # Module de diagnostic factice (catégorie Diagnostic, N1, lecture seule : retenu par le bilan rapide).
+        $core = Join-Path (Join-Path $script:Racine 'core') 'TechKnife.Core.psm1'
+        $diag = @('# .TOOLKIT', '# Name: Diagnostic factice', '# Category: Diagnostic', '# Level: N1', '# Platform: All',
+            '# RequiresAdmin: false', '# ModifiesSystem: false', '# Description: Diagnostic de test.', '# .ENDTOOLKIT',
+            'param([switch] $DryRun, [string] $Report = ''Html'')',
+            "Import-Module -Name '$core'",
+            'exit (Invoke-TKDiagnostic -Title ''Diagnostic factice'' -ModuleId ''Diag'' -Root $env:TK_ROOT -Report $Report -Checks @(',
+            '    { New-TKCheck -Id ''d1'' -Category ''Test'' -Name ''Un'' -Status OK -Finding ''Point correct.'' },',
+            '    { New-TKCheck -Id ''d2'' -Category ''Test'' -Name ''Deux'' -Status Critique -Finding ''Point critique.'' -Explanation ''Grave.'' -Advice ''Agir.'' }',
+            '))')
+        & $ecrire 'Diag.ps1' $diag
     }
 
     function Invoke-Launcher {
@@ -46,6 +57,29 @@ Describe 'Launch.ps1 (processus)' {
     BeforeAll {
         $script:RacineTK = Join-Path $TestDrive 'Racine TK (test)'
         Initialize-RacineTest -Chemin $script:RacineTK
+    }
+
+    It '-Module sur un diagnostic affiche le récapitulatif sur une ligne' {
+        $r = Invoke-Launcher -Arguments @('-Root', $script:RacineTK, '-Module', 'Diag')
+        $r.Code | Should -Be 0
+        $r.Texte | Should -Match '1 OK · 0 à surveiller · 1 critique · 0 non vérifiée'
+    }
+
+    It '-QuickScan enchaîne les diagnostics N1 et produit un seul rapport de bilan' {
+        $avant = @(Get-ChildItem -LiteralPath (Join-Path $script:RacineTK 'reports') -Filter 'rapport-diagnostic-factice-*' -ErrorAction SilentlyContinue).Count
+        $r = Invoke-Launcher -Arguments @('-Root', $script:RacineTK, '-QuickScan')
+        $r.Code | Should -Be 0
+        $r.Texte | Should -Match 'Module\s+OK\s+À surveiller'
+        $r.Texte | Should -Match 'Diagnostic factice'
+        $r.Texte | Should -Not -Match 'MODULE-OK'
+        @(Get-ChildItem -LiteralPath (Join-Path $script:RacineTK 'reports') -Filter 'rapport-bilan-rapide-*.html').Count | Should -Be 1
+        # Aucun rapport individuel ajouté par le bilan.
+        @(Get-ChildItem -LiteralPath (Join-Path $script:RacineTK 'reports') -Filter 'rapport-diagnostic-factice-*').Count | Should -Be $avant
+    }
+
+    It 'sans couleur quand la sortie est redirigée (aucune séquence ANSI)' {
+        $r = Invoke-Launcher -Arguments @('-Root', $script:RacineTK, '-Module', 'Diag')
+        $r.Texte | Should -Not -Match ([char] 27)
     }
 
     It '-List affiche les modules par catégorie avec niveau et marqueurs' {
@@ -159,6 +193,50 @@ Describe 'Launch.ps1 (fonctions)' {
         $code = Invoke-TKMenu -Environnement $script:EnvTK -Modules $script:Modules -Root $script:RacineTK
         $code | Should -Be 0
         Should -Invoke Invoke-TKModule -Times 1 -Exactly -ParameterFilter { $DryRun -eq $true }
+    }
+
+    It 'après un module : D affiche le détail, R ouvre le rapport, Entrée revient' {
+        $checks = @(New-TKCheck -Id 'x' -Category 'c' -Name 'n' -Status Critique -Finding 'f' -Advice 'a')
+        Mock Get-TKModuleResults { [pscustomobject]@{ ModuleId = 'Diag'; Title = 'Diag'; Reports = @('C:\r.html'); Checks = $checks } }
+        Mock Show-TKCheckResults { }
+        Mock Open-TKPath { }
+        $script:Reponses = New-Object -TypeName System.Collections.Queue
+        @('D', 'R', '') | ForEach-Object { $script:Reponses.Enqueue($_) }
+        Mock Read-TKHost { $script:Reponses.Dequeue() }
+        $diag = $script:Modules | Where-Object { $_.Id -eq 'Diag' }
+        Show-TKModuleOutcome -Info $diag -Environnement $script:EnvTK -Interactive
+        Should -Invoke Show-TKCheckResults -Times 1 -Exactly -ParameterFilter { $Detail }
+        Should -Invoke Open-TKPath -Times 1 -Exactly -ParameterFilter { $Path -eq 'C:\r.html' }
+        Should -Invoke Read-TKHost -Times 3 -Exactly
+    }
+
+    It 'après un module sans résultats de vérification : rien à proposer' {
+        Mock Get-TKModuleResults { $null }
+        Mock Read-TKHost { '' }
+        $ok = $script:Modules | Where-Object { $_.Id -eq 'Ok' }
+        Show-TKModuleOutcome -Info $ok -Environnement $script:EnvTK -Interactive
+        Should -Invoke Read-TKHost -Times 0 -Exactly
+    }
+
+    It 'menu : 0 lance le bilan rapide' {
+        $script:Reponses = New-Object -TypeName System.Collections.Queue
+        @('0', 'Q') | ForEach-Object { $script:Reponses.Enqueue($_) }
+        Mock Read-TKHost { $script:Reponses.Dequeue() }
+        Mock Test-TKInteractive { $true }
+        Mock Invoke-TKQuickScan { 0 }
+        Mock Invoke-TKFallbackCleanup { $false }
+        Mock -ModuleName TechKnife.Core Read-TKHost { 'n' }
+        Invoke-TKMenu -Environnement $script:EnvTK -Modules $script:Modules -Root $script:RacineTK | Should -Be 0
+        Should -Invoke Invoke-TKQuickScan -Times 1 -Exactly
+    }
+
+    It 'bilan rapide : uniquement les diagnostics N1 en lecture seule, lancés sans rapport individuel' {
+        Mock Invoke-TKModule { 0 }
+        Mock Get-TKModuleResults { [pscustomobject]@{ ModuleId = 'Diag'; Title = 'Diagnostic factice'; Reports = @(); Checks = @(New-TKCheck -Id 'x' -Category 'c' -Name 'n' -Status OK -Finding 'f') } }
+        Mock New-TKReport { }
+        Invoke-TKQuickScan -Modules $script:Modules -Environnement $script:EnvTK -Root $script:RacineTK | Should -Be 0
+        Should -Invoke Invoke-TKModule -Times 1 -Exactly -ParameterFilter { $Info.Id -eq 'Diag' -and $QuickScan }
+        Should -Invoke New-TKReport -Times 1 -Exactly -ParameterFilter { $Title -eq 'Bilan rapide' }
     }
 
     It 'menu : Q propose le nettoyage du repli en fin de session' {
