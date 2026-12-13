@@ -93,6 +93,18 @@ Describe 'Get-TKSystemInfo : collecte (CIM mockés)' {
         (Get-TKSystemInfoSection | Where-Object { $_.Title -eq 'Disques' }).Status | Should -Be $Statut
     }
 
+    It 'n''alerte pas pour un volume sans taille lisible (BitLocker verrouillé, RAW)' {
+        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_LogicalDisk' } {
+            @(
+                [pscustomobject]@{ DeviceID = 'C:'; VolumeName = 'Système'; Size = 500GB; FreeSpace = 250GB },
+                [pscustomobject]@{ DeviceID = 'D:'; VolumeName = 'Données'; Size = $null; FreeSpace = $null }
+            )
+        }
+        $disques = Get-TKSystemInfoSection | Where-Object { $_.Title -eq 'Disques' }
+        $disques.Status | Should -Be 'OK'
+        ($disques.Data | Where-Object { $_.Lecteur -eq 'D:' }).'% libre' | Should -Be 'illisible'
+    }
+
     It 'écrit une entrée « Consultation » par lecture dans le journal d''intervention' {
         $null = Get-TKSystemInfoSection
         $journal = Join-Path $script:EnvTK.LogDir ('intervention-' + $script:EnvTK.SessionId + '.jsonl')
