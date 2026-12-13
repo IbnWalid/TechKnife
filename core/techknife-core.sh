@@ -341,3 +341,111 @@ tk_parse_header() {
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${champs[Name]}" "${champs[Category]}" \
     "$niveau" "$plateforme" "$admin" "$modifie" "${champs[Description]:--}" "$fichier"
 }
+
+# _tk_json_field <ligne JSON> <nom> : valeur texte d'un champ d'une ligne écrite par
+# tk_intervention (format connu, sans jq), déséchappée. Vide si absent.
+_tk_json_field() {
+  local ligne="$1" nom="$2" brut="" sortie="" i c
+  local motif="\"${nom}\":\"((\\\\.|[^\"\\\\])*)\""
+  if [[ "$ligne" =~ $motif ]]; then
+    brut="${BASH_REMATCH[1]}"
+  fi
+  for ((i = 0; i < ${#brut}; i++)); do
+    c="${brut:i:1}"
+    if [[ "$c" == "\\" && $((i + 1)) -lt ${#brut} ]]; then
+      i=$((i + 1))
+      case "${brut:i:1}" in
+        n) c=$'\n' ;;
+        r) c=$'\r' ;;
+        t) c=$'\t' ;;
+        *) c="${brut:i:1}" ;;
+      esac
+    fi
+    sortie+="$c"
+  done
+  printf '%s' "$sortie"
+}
+
+# tk_export_intervention : résumé texte lisible du journal d'intervention de la session
+# (reports/intervention-<session>.txt), en trois parties comme sous Windows.
+# Affiche le chemin du fichier créé. Code 1 si le journal est introuvable.
+tk_export_intervention() {
+  local source="${TK_LOG_DIR:-}/intervention-${TK_SESSION_ID:-}.jsonl"
+  if [[ -z "${TK_LOG_DIR:-}" || ! -f "$source" ]]; then
+    printf "[X] Journal d'intervention introuvable : %s\n" "$source" >&2
+    return 1
+  fi
+  local sortie="${TK_REPORT_DIR}/intervention-${TK_SESSION_ID}.txt"
+  local -a lignes=()
+  mapfile -t lignes < "$source"
+  local machine="" utilisateur=""
+  if [[ ${#lignes[@]} -gt 0 ]]; then
+    machine="$(_tk_json_field "${lignes[0]}" machine)"
+    utilisateur="$(_tk_json_field "${lignes[0]}" utilisateur)"
+  fi
+  local type titre ligne horodatage n
+  {
+    printf "Journal d'intervention TechKnife\n"
+    printf 'Machine : %s - Utilisateur : %s\n' "$machine" "$utilisateur"
+    printf 'Session : %s - Résumé établi le %s\n' "$TK_SESSION_ID" "$(date '+%d/%m/%Y %H:%M')"
+    for type in Consultation Modification Simulation; do
+      case "$type" in
+        Consultation) titre="Ce qui a été consulté" ;;
+        Modification) titre="Ce qui a été modifié" ;;
+        Simulation) titre="Ce qui a été seulement simulé" ;;
+      esac
+      printf '\n%s\n%s\n' "$titre" "$(printf '%*s' "${#titre}" '' | tr ' ' '-')"
+      n=0
+      for ligne in "${lignes[@]}"; do
+        [[ "$(_tk_json_field "$ligne" type)" == "$type" ]] || continue
+        horodatage="$(_tk_json_field "$ligne" horodatage)"
+        printf -- '- %s : %s - %s - %s (%s)\n' "${horodatage:11:8}" "$(_tk_json_field "$ligne" action)" \
+          "$(_tk_json_field "$ligne" cible)" "$(_tk_json_field "$ligne" resultat)" "$(_tk_json_field "$ligne" module)"
+        n=$((n + 1))
+      done
+      if [[ $n -eq 0 ]]; then
+        printf 'Rien.\n'
+      fi
+    done
+  } > "$sortie" || return 1
+  printf '%s\n' "$sortie"
+}
+
+# _tk_open_folder <dossier> : ouvre le dossier dans le gestionnaire de fichiers si
+# possible (xdg-open en session graphique), sinon affiche seulement son chemin.
+_tk_open_folder() {
+  local dossier="$1"
+  if command -v xdg-open >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    xdg-open "$dossier" >/dev/null 2>&1 &
+    return 0
+  fi
+  printf 'Ouvrez ce dossier pour copier les rapports : %s\n' "$dossier"
+}
+
+# tk_cleanup_fallback : fin de session. Uniquement en cas de repli dans le dossier
+# temporaire : affiche le chemin, propose d'ouvrir le dossier pour copier les rapports,
+# puis propose sa suppression (avec confirmation). Rien n'est supprimé sur la clé.
+tk_cleanup_fallback() {
+  if [[ "${TK_IS_FALLBACK:-0}" != "1" ]]; then
+    return 0
+  fi
+  local dossier="${TK_ROOT_DIR:-}"
+  printf 'Journaux et rapports de cette session : %s (dossier temporaire, la clé était en lecture seule).\n' "$dossier"
+  if tk_confirm "Ouvrir ce dossier pour copier les rapports ?"; then
+    _tk_open_folder "$dossier"
+  fi
+  # Garde-fous : seulement un dossier TechKnife-<uid> directement sous le dossier temporaire.
+  local parent nom
+  parent="$(cd -- "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P)"
+  nom="${dossier##*/}"
+  if [[ -z "$dossier" || -L "$dossier" || ! -d "$dossier" || "${dossier%/*}" != "$parent" ||
+    ! "$nom" =~ ^TechKnife-([0-9]+|inconnu)$ ]]; then
+    printf "[!] Suppression refusée : %s n'est pas un dossier de repli TechKnife.\n" "$dossier" >&2
+    return 0
+  fi
+  if tk_confirm "Supprimer ce dossier et tout son contenu (${dossier}) ?"; then
+    rm -rf -- "${dossier:?}"
+    printf 'Dossier de repli supprimé : %s\n' "$dossier"
+  fi
+  return 0
+}

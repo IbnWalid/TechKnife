@@ -347,6 +347,8 @@ function Invoke-TKMenu {
                 }
             }
             Write-TKLog -Level Info -NoConsole -Message 'Fin de session TechKnife.'
+            # Repli dans le dossier temporaire seulement : ouverture puis suppression proposées.
+            $null = Invoke-TKFallbackCleanup -Environnement $Environnement
             return 0
         }
         elseif ($choix) {

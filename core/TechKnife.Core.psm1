@@ -31,13 +31,58 @@ function Test-TKIsWindows {
     return [bool] $variable
 }
 
+function Get-TKUnixUid {
+    <#
+    .SYNOPSIS
+        UID de l'utilisateur courant hors Windows (id -u), ou $null s'il est illisible.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param()
+
+    try {
+        $sortie = & id -u 2>$null
+        if ($sortie -match '^\d+$') {
+            return [int] $sortie
+        }
+    }
+    catch {
+        Write-Verbose -Message "UID illisible : $($_.Exception.Message)"
+    }
+    return $null
+}
+
+function Get-TKUnixOwner {
+    <#
+    .SYNOPSIS
+        UID du propriétaire d'un fichier hors Windows (stat -c %u), ou $null.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Path
+    )
+
+    try {
+        $sortie = & stat -c '%u' -- $Path 2>$null
+        if ($sortie -match '^\d+$') {
+            return [int] $sortie
+        }
+    }
+    catch {
+        Write-Verbose -Message "Propriétaire illisible : $($_.Exception.Message)"
+    }
+    return $null
+}
+
 function Test-TKAdmin {
     <#
     .SYNOPSIS
-        Indique si la session PowerShell a les droits administrateur Windows.
+        Indique si la session a les droits administrateur (Windows) ou root (UID 0, Linux).
     .DESCRIPTION
-        Lecture seule : ne demande jamais d'élévation. Hors Windows, ou si le rôle
-        ne peut pas être lu, renvoie $false sans erreur.
+        Lecture seule : ne demande jamais d'élévation. Si le rôle ou l'UID ne peut pas
+        être lu, renvoie $false sans erreur.
     .OUTPUTS
         System.Boolean
     .EXAMPLE
@@ -48,7 +93,8 @@ function Test-TKAdmin {
     param()
 
     if (-not (Test-TKIsWindows)) {
-        return $false
+        $uid = Get-TKUnixUid
+        return ($null -ne $uid -and $uid -eq 0)
     }
     $estAdmin = $false
     try {
@@ -70,8 +116,9 @@ function Initialize-TKEnvironment {
         Crée logs/ et reports/ sous le dossier de TechKnife si besoin, puis vérifie
         qu'on peut y écrire (fichier sonde aussitôt supprimé).
         Si le dossier n'est pas inscriptible (clé USB verrouillée en écriture), se replie
-        dans un sous-dossier TechKnife du dossier temporaire : TEMP sous Windows,
-        ${TMPDIR:-/tmp} sous Linux. Le repli est signalé par un avertissement.
+        dans le dossier temporaire : TEMP\TechKnife sous Windows ; sous Linux, dossier
+        privé ${TMPDIR:-/tmp}/TechKnife-<uid> (droits 700, propriétaire vérifié, lien
+        symbolique refusé, DEC-014). Le repli est signalé par un avertissement.
     .PARAMETER Root
         Dossier de TechKnife (racine de la clé USB ou du dossier copié).
     .PARAMETER SessionId
@@ -135,7 +182,33 @@ function Initialize-TKEnvironment {
         if (-not $baseTemp) {
             $baseTemp = [System.IO.Path]::GetTempPath()
         }
-        $repli = Join-Path $baseTemp 'TechKnife'
+        if (Test-TKIsWindows) {
+            # TEMP est déjà propre à chaque utilisateur sous Windows.
+            $repli = Join-Path $baseTemp 'TechKnife'
+        }
+        else {
+            # /tmp est partagé sous Linux : repli privé par utilisateur (DEC-014).
+            $uid = Get-TKUnixUid
+            $nomUid = 'inconnu'
+            if ($null -ne $uid) {
+                $nomUid = [string] $uid
+            }
+            $repli = Join-Path $baseTemp ('TechKnife-' + $nomUid)
+            $element = Get-Item -LiteralPath $repli -Force -ErrorAction SilentlyContinue
+            if ($element -and ($element.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                throw "Repli refusé : $repli est un lien symbolique."
+            }
+            if (-not $element) {
+                & mkdir -m 700 -- $repli 2>$null
+            }
+            if (Test-Path -LiteralPath $repli -PathType Container) {
+                $proprietaire = Get-TKUnixOwner -Path $repli
+                if ($null -eq $proprietaire -or $proprietaire -ne $uid) {
+                    throw "Repli refusé : $repli appartient à un autre utilisateur."
+                }
+                & chmod 700 -- $repli 2>$null
+            }
+        }
         if (-not (& $preparer $repli)) {
             throw "Aucun dossier inscriptible : ni $racine ni le repli $repli."
         }
@@ -1132,6 +1205,95 @@ function Get-TKVersion {
     return $script:TKVersion
 }
 
+function Open-TKFolder {
+    <#
+    .SYNOPSIS
+        Ouvre un dossier dans le gestionnaire de fichiers (Explorateur sous Windows,
+        xdg-open en session graphique Linux) ; sinon affiche seulement son chemin.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Path
+    )
+
+    if (Test-TKIsWindows) {
+        Invoke-Item -LiteralPath $Path
+        return
+    }
+    $xdg = Get-Command -Name xdg-open -CommandType Application -ErrorAction SilentlyContinue
+    if ($xdg -and ($env:DISPLAY -or $env:WAYLAND_DISPLAY)) {
+        $null = Start-Process -FilePath $xdg[0].Source -ArgumentList @('"' + $Path + '"')
+        return
+    }
+    Write-TKConsole -Message "Ouvrez ce dossier pour copier les rapports : $Path"
+}
+
+function Invoke-TKFallbackCleanup {
+    <#
+    .SYNOPSIS
+        Fin de session : propose d'ouvrir puis de supprimer le dossier de repli.
+    .DESCRIPTION
+        Uniquement si la session s'est repliée dans le dossier temporaire (clé en lecture
+        seule) : affiche le chemin, propose d'ouvrir le dossier pour copier les rapports,
+        puis propose sa suppression, avec confirmation. Rien n'est supprimé quand on
+        travaille sur la clé. Garde-fous : seul un dossier TechKnife (ou TechKnife-<uid>)
+        placé directement dans le dossier temporaire, et qui n'est pas un lien, est supprimé.
+    .PARAMETER Environnement
+        Environnement de la session (Initialize-TKEnvironment).
+    .OUTPUTS
+        $true si le dossier a été supprimé, sinon $false.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $Environnement
+    )
+
+    if (-not $Environnement.IsFallback) {
+        return $false
+    }
+    $dossier = [string] $Environnement.Root
+    Write-TKConsole -Level Warning -Message ("Journaux et rapports de cette session : $dossier " +
+        '(dossier temporaire, la clé était en lecture seule).')
+    if (Confirm-TKAction -Message 'Ouvrir ce dossier pour copier les rapports ?') {
+        Open-TKFolder -Path $dossier
+    }
+
+    $temp = $env:TEMP
+    if (-not (Test-TKIsWindows)) {
+        $temp = $env:TMPDIR
+        if (-not $temp) {
+            $temp = '/tmp'
+        }
+    }
+    $parent = ''
+    $element = Get-Item -LiteralPath $dossier -Force -ErrorAction SilentlyContinue
+    if ($element) {
+        $parent = $element.Parent.FullName.TrimEnd('\', '/')
+    }
+    $tempNormalise = ''
+    if ($temp -and (Test-Path -LiteralPath $temp -PathType Container)) {
+        $tempNormalise = (Get-Item -LiteralPath $temp -Force).FullName.TrimEnd('\', '/')
+    }
+    $sur = $element -and $element.PSIsContainer -and
+        -not ($element.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and
+        $tempNormalise -and $parent -eq $tempNormalise -and
+        $element.Name -match '^TechKnife(-(\d+|inconnu))?$'
+    if (-not $sur) {
+        Write-Warning -Message "Suppression refusée : $dossier n'est pas un dossier de repli TechKnife."
+        return $false
+    }
+    if (-not (Confirm-TKAction -Message "Supprimer ce dossier et tout son contenu ($dossier) ?")) {
+        return $false
+    }
+    # Plus aucun journal n'est écrit ensuite : le dossier des journaux disparaît.
+    Remove-Item -LiteralPath $dossier -Recurse -Force
+    Write-TKConsole -Level Success -Message "Dossier de repli supprimé : $dossier"
+    return $true
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -1147,5 +1309,7 @@ Export-ModuleMember -Function @(
     'Confirm-TKAction',
     'Invoke-TKAction',
     'New-TKReport',
-    'Get-TKVersion'
+    'Get-TKVersion',
+    'Open-TKFolder',
+    'Invoke-TKFallbackCleanup'
 )

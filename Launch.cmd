@@ -2,6 +2,8 @@
 rem TechKnife - lanceur Windows (double-clic, invite de commandes ou cle USB).
 rem Lance Launch.ps1 avec Windows PowerShell 5.1, sans profil ;
 rem la strategie d execution n est assouplie que pour ce processus (aucun changement sur la machine).
+rem "-ExecutionPolicy Bypass" est le nom officiel du parametre Microsoft : il ne vaut que pour
+rem le powershell.exe lance ici et ne modifie pas la strategie de la machine (voir docs/faq.md).
 setlocal
 set "TK_DOSSIER=%~dp0"
 set "TK_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"

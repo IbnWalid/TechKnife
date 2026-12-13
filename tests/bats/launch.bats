@@ -135,3 +135,19 @@ MODULE
   [ "$status" -eq 0 ]
   [[ "$output" == *"SANS-DESCRIPTION"* ]]
 }
+
+@test "menu : Q propose l'export lisible du journal d'intervention puis le nettoyage du repli" {
+  # shellcheck source=../../launch.sh
+  source "$LAUNCH"
+  # shellcheck disable=SC2317 # remplacements appelés par le menu
+  _tk_is_interactive() { return 0; }
+  # shellcheck disable=SC2317
+  tk_cleanup_fallback() { echo "NETTOYAGE-APPELE"; }
+  tk_init_env "$RACINE_TK" 2>/dev/null
+  tk_load_modules "$RACINE_TK"
+  tk_intervention "Lecture" "test" Consultation "OK"
+  run tk_menu "$RACINE_TK" 0 <<< $'Q\no\n'
+  [ "$status" -eq 0 ]
+  [ -f "${TK_REPORT_DIR}/intervention-${TK_SESSION_ID}.txt" ]
+  [[ "$output" == *"NETTOYAGE-APPELE"* ]]
+}
