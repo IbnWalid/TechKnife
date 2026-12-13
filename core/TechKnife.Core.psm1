@@ -673,6 +673,101 @@ function Get-TKModules {
     $modules | Sort-Object -Property Category, Name
 }
 
+function Test-TKInteractive {
+    <#
+    .SYNOPSIS
+        Indique si la session peut poser une question à l'utilisateur.
+    .DESCRIPTION
+        Renvoie $false si la session n'est pas interactive (service, tâche planifiée),
+        si PowerShell a été lancé avec -NonInteractive ou si l'entrée est redirigée.
+    .OUTPUTS
+        System.Boolean
+    .EXAMPLE
+        if (-not (Test-TKInteractive)) { return }
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    if (-not [System.Environment]::UserInteractive) {
+        return $false
+    }
+    foreach ($argument in [System.Environment]::GetCommandLineArgs()) {
+        if ($argument -match '^-noni') {
+            return $false
+        }
+    }
+    try {
+        if ([System.Console]::IsInputRedirected) {
+            return $false
+        }
+    }
+    catch {
+        Write-Verbose -Message "État de la console illisible : $($_.Exception.Message)"
+    }
+    return $true
+}
+
+function Read-TKHost {
+    <#
+    .SYNOPSIS
+        Pose une question dans la console et renvoie la réponse.
+    .DESCRIPTION
+        Simple enveloppe de Read-Host, pour pouvoir la remplacer (mock) dans les tests.
+    .PARAMETER Prompt
+        Question affichée.
+    .OUTPUTS
+        System.String
+    .EXAMPLE
+        $reponse = Read-TKHost -Prompt 'Continuer ? (o/N)'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Prompt
+    )
+
+    return (Read-Host -Prompt $Prompt)
+}
+
+function Confirm-TKAction {
+    <#
+    .SYNOPSIS
+        Demande une confirmation explicite avant une action.
+    .DESCRIPTION
+        Accepte o, oui, y ou yes (sans tenir compte de la casse) ; toute autre réponse,
+        y compris une réponse vide, vaut refus. Avec -Force, renvoie $true sans rien
+        demander. En session non interactive sans -Force, renvoie $false sans attendre.
+    .PARAMETER Message
+        Question posée au technicien.
+    .PARAMETER Force
+        Confirme sans poser la question.
+    .OUTPUTS
+        System.Boolean
+    .EXAMPLE
+        if (Confirm-TKAction -Message 'Vider le cache DNS ?') { Clear-DnsClientCache }
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Message,
+
+        [switch] $Force
+    )
+
+    if ($Force) {
+        return $true
+    }
+    if (-not (Test-TKInteractive)) {
+        Write-TKLog -Level Warning -Message "Confirmation impossible (session non interactive) : action refusée. $Message"
+        return $false
+    }
+    $reponse = [string] (Read-TKHost -Prompt "$Message (o/N)")
+    return (@('o', 'oui', 'y', 'yes') -contains $reponse.Trim().ToLowerInvariant())
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -682,5 +777,8 @@ Export-ModuleMember -Function @(
     'Write-TKIntervention',
     'Export-TKIntervention',
     'Get-TKModuleInfo',
-    'Get-TKModules'
+    'Get-TKModules',
+    'Test-TKInteractive',
+    'Read-TKHost',
+    'Confirm-TKAction'
 )
