@@ -1205,6 +1205,95 @@ function Get-TKVersion {
     return $script:TKVersion
 }
 
+function Open-TKFolder {
+    <#
+    .SYNOPSIS
+        Ouvre un dossier dans le gestionnaire de fichiers (Explorateur sous Windows,
+        xdg-open en session graphique Linux) ; sinon affiche seulement son chemin.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Path
+    )
+
+    if (Test-TKIsWindows) {
+        Invoke-Item -LiteralPath $Path
+        return
+    }
+    $xdg = Get-Command -Name xdg-open -CommandType Application -ErrorAction SilentlyContinue
+    if ($xdg -and ($env:DISPLAY -or $env:WAYLAND_DISPLAY)) {
+        $null = Start-Process -FilePath $xdg[0].Source -ArgumentList @('"' + $Path + '"')
+        return
+    }
+    Write-TKConsole -Message "Ouvrez ce dossier pour copier les rapports : $Path"
+}
+
+function Invoke-TKFallbackCleanup {
+    <#
+    .SYNOPSIS
+        Fin de session : propose d'ouvrir puis de supprimer le dossier de repli.
+    .DESCRIPTION
+        Uniquement si la session s'est repliée dans le dossier temporaire (clé en lecture
+        seule) : affiche le chemin, propose d'ouvrir le dossier pour copier les rapports,
+        puis propose sa suppression, avec confirmation. Rien n'est supprimé quand on
+        travaille sur la clé. Garde-fous : seul un dossier TechKnife (ou TechKnife-<uid>)
+        placé directement dans le dossier temporaire, et qui n'est pas un lien, est supprimé.
+    .PARAMETER Environnement
+        Environnement de la session (Initialize-TKEnvironment).
+    .OUTPUTS
+        $true si le dossier a été supprimé, sinon $false.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $Environnement
+    )
+
+    if (-not $Environnement.IsFallback) {
+        return $false
+    }
+    $dossier = [string] $Environnement.Root
+    Write-TKConsole -Level Warning -Message ("Journaux et rapports de cette session : $dossier " +
+        '(dossier temporaire, la clé était en lecture seule).')
+    if (Confirm-TKAction -Message 'Ouvrir ce dossier pour copier les rapports ?') {
+        Open-TKFolder -Path $dossier
+    }
+
+    $temp = $env:TEMP
+    if (-not (Test-TKIsWindows)) {
+        $temp = $env:TMPDIR
+        if (-not $temp) {
+            $temp = '/tmp'
+        }
+    }
+    $parent = ''
+    $element = Get-Item -LiteralPath $dossier -Force -ErrorAction SilentlyContinue
+    if ($element) {
+        $parent = $element.Parent.FullName.TrimEnd('\', '/')
+    }
+    $tempNormalise = ''
+    if ($temp -and (Test-Path -LiteralPath $temp -PathType Container)) {
+        $tempNormalise = (Get-Item -LiteralPath $temp -Force).FullName.TrimEnd('\', '/')
+    }
+    $sur = $element -and $element.PSIsContainer -and
+        -not ($element.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and
+        $tempNormalise -and $parent -eq $tempNormalise -and
+        $element.Name -match '^TechKnife(-(\d+|inconnu))?$'
+    if (-not $sur) {
+        Write-Warning -Message "Suppression refusée : $dossier n'est pas un dossier de repli TechKnife."
+        return $false
+    }
+    if (-not (Confirm-TKAction -Message "Supprimer ce dossier et tout son contenu ($dossier) ?")) {
+        return $false
+    }
+    # Plus aucun journal n'est écrit ensuite : le dossier des journaux disparaît.
+    Remove-Item -LiteralPath $dossier -Recurse -Force
+    Write-TKConsole -Level Success -Message "Dossier de repli supprimé : $dossier"
+    return $true
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -1220,5 +1309,7 @@ Export-ModuleMember -Function @(
     'Confirm-TKAction',
     'Invoke-TKAction',
     'New-TKReport',
-    'Get-TKVersion'
+    'Get-TKVersion',
+    'Open-TKFolder',
+    'Invoke-TKFallbackCleanup'
 )

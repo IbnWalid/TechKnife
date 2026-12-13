@@ -270,3 +270,59 @@ Describe 'Initialize-TKEnvironment' {
         }
     }
 }
+
+Describe 'Invoke-TKFallbackCleanup' {
+    BeforeEach {
+        $script:EnvSauve = @{ TEMP = $env:TEMP; TMPDIR = $env:TMPDIR }
+        $script:TempFactice = Join-Path $TestDrive ('tmp-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $null = New-Item -ItemType Directory -Path $script:TempFactice
+        $env:TEMP = $script:TempFactice
+        $env:TMPDIR = $script:TempFactice
+        $nom = 'TechKnife'
+        if (-not $script:SurWindows) {
+            $nom = 'TechKnife-' + (& id -u)
+        }
+        $script:Repli = Join-Path $script:TempFactice $nom
+        $null = New-Item -ItemType Directory -Path (Join-Path $script:Repli 'reports') -Force
+        Set-Content -LiteralPath (Join-Path (Join-Path $script:Repli 'reports') 'rapport.txt') -Value 'x'
+        $script:EnvRepli = [pscustomobject]@{ Root = $script:Repli; IsFallback = $true; SessionId = '20261213-101500-abc123' }
+        Mock -ModuleName TechKnife.Core Write-TKConsole { }
+        Mock -ModuleName TechKnife.Core Open-TKFolder { }
+        Mock -ModuleName TechKnife.Core Test-TKInteractive { $true }
+    }
+
+    AfterEach {
+        $env:TEMP = $script:EnvSauve.TEMP
+        $env:TMPDIR = $script:EnvSauve.TMPDIR
+    }
+
+    It 'ne fait rien quand on travaille sur la clé' {
+        $surCle = [pscustomobject]@{ Root = $script:Repli; IsFallback = $false; SessionId = '20261213-101500-abc123' }
+        Invoke-TKFallbackCleanup -Environnement $surCle | Should -BeFalse
+        Should -Invoke -ModuleName TechKnife.Core Open-TKFolder -Times 0 -Exactly
+        Test-Path -LiteralPath $script:Repli | Should -BeTrue
+    }
+
+    It 'affiche le chemin, ouvre le dossier puis le supprime après deux confirmations' {
+        Mock -ModuleName TechKnife.Core Read-TKHost { 'o' }
+        Invoke-TKFallbackCleanup -Environnement $script:EnvRepli | Should -BeTrue
+        Should -Invoke -ModuleName TechKnife.Core Open-TKFolder -Times 1 -Exactly
+        Should -Invoke -ModuleName TechKnife.Core Write-TKConsole -ParameterFilter { $Message -like "*$($script:Repli)*" }
+        Test-Path -LiteralPath $script:Repli | Should -BeFalse
+    }
+
+    It 'ne supprime rien si la suppression est refusée' {
+        Mock -ModuleName TechKnife.Core Read-TKHost { 'n' }
+        Invoke-TKFallbackCleanup -Environnement $script:EnvRepli | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path (Join-Path $script:Repli 'reports') 'rapport.txt') | Should -BeTrue
+    }
+
+    It 'refuse de supprimer un dossier qui n''est pas un repli TechKnife du dossier temporaire' {
+        Mock -ModuleName TechKnife.Core Read-TKHost { 'o' }
+        $autre = Join-Path $TestDrive 'Clé TechKnife'
+        $null = New-Item -ItemType Directory -Path $autre -Force
+        $faux = [pscustomobject]@{ Root = $autre; IsFallback = $true; SessionId = '20261213-101500-abc123' }
+        Invoke-TKFallbackCleanup -Environnement $faux -WarningAction SilentlyContinue | Should -BeFalse
+        Test-Path -LiteralPath $autre | Should -BeTrue
+    }
+}
