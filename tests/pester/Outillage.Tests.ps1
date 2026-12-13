@@ -86,6 +86,13 @@ Describe 'tools/Invoke-Lint.ps1' -Skip:$script:SansAnalyseur {
         Invoke-LintEnfant -Chemin $dossier | Should -Not -Be 0
     }
 
+    It 'retourne un code non nul sur un fichier syntaxiquement invalide (ParseError)' {
+        $dossier = Join-Path $TestDrive 'invalide'
+        $null = New-Item -ItemType Directory -Path $dossier
+        Copy-Item -Path (Join-Path $script:Fixtures 'Fautif-Invalide.ps1') -Destination $dossier
+        Invoke-LintEnfant -Chemin $dossier | Should -Not -Be 0
+    }
+
     It 'retourne 0 sur un dossier propre' {
         $dossier = Join-Path $TestDrive 'propre'
         $null = New-Item -ItemType Directory -Path $dossier
