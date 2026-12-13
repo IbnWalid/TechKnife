@@ -1,0 +1,93 @@
+# Intégration continue : chaque job appelle un script de tools/,
+# exactement comme en local (aucune logique de test ici).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-shell:
+    name: Lint Bash (shellcheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: bash tools/check.sh shellcheck
+
+  test-shell:
+    name: Tests Bash (bats)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+      - name: bats
+        run: bash tools/check.sh bats
+
+  lint-powershell:
+    name: Lint PowerShell (PSScriptAnalyzer)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer PSScriptAnalyzer 1.25.0
+        run: Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+      - name: Lint
+        run: ./tools/Invoke-Lint.ps1
+
+  test-powershell:
+    name: Tests Pester (${{ matrix.nom }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: windows-ps5.1
+            os: windows-latest
+            shell: powershell
+          - nom: windows-pwsh
+            os: windows-latest
+            shell: pwsh
+          - nom: ubuntu-pwsh
+            os: ubuntu-latest
+            shell: pwsh
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer Pester 6.3.0 et PSScriptAnalyzer 1.25.0
+        run: |
+          Install-Module -Name Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+      - name: Pester
+        run: ./tools/Invoke-Tests.ps1 -ResultPath TestResults/pester-${{ matrix.nom }}.xml
+      - name: Publier les résultats
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resultats-pester-${{ matrix.nom }}
+          path: TestResults/
+          if-no-files-found: warn
