@@ -2,6 +2,10 @@
 # Compatible Windows PowerShell 5.1 et PowerShell 7.x (Windows et Linux).
 
 $script:TKVersion = '0.1.0'
+# Environnement de la session courante, renseigné par Initialize-TKEnvironment.
+$script:TKEnvironnement = $null
+# Encodage des journaux : UTF-8 sans BOM (lisible par les outils de collecte).
+$script:TKUtf8SansBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
 
 function Test-TKIsWindows {
     <#
@@ -137,7 +141,7 @@ function Initialize-TKEnvironment {
     $horodatage = Get-Date -Format 'yyyyMMdd-HHmmss'
     $alea = [guid]::NewGuid().ToString('N').Substring(0, 6)
 
-    return [pscustomobject]@{
+    $script:TKEnvironnement = [pscustomobject]@{
         PSTypeName = 'TechKnife.Environnement'
         Root       = $racine
         LogDir     = Join-Path $racine 'logs'
@@ -145,10 +149,105 @@ function Initialize-TKEnvironment {
         IsFallback = $estRepli
         SessionId  = "$horodatage-$alea"
     }
+    # Mémorisé pour les journaux et rapports de la session.
+    return $script:TKEnvironnement
+}
+
+function Write-TKConsole {
+    <#
+    .SYNOPSIS
+        Affiche un message coloré dans la console (fonction d'interface).
+    .DESCRIPTION
+        Seule fonction du socle autorisée à utiliser Write-Host : l'affichage console
+        est destiné au technicien et ne doit pas polluer le flux de sortie des fonctions.
+    .PARAMETER Message
+        Texte à afficher.
+    .PARAMETER Level
+        Info, Warning, Error, Success ou Debug : détermine le préfixe et la couleur.
+    .EXAMPLE
+        Write-TKConsole -Message 'Diagnostic terminé' -Level Success
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '',
+        Justification = 'Fonction d''affichage console : seul usage autorisé de Write-Host dans TechKnife.')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Message,
+
+        [ValidateSet('Info', 'Warning', 'Error', 'Success', 'Debug')]
+        [string] $Level = 'Info'
+    )
+
+    $styles = @{
+        Info    = @{ Prefixe = '[i]'; Couleur = 'Gray' }
+        Warning = @{ Prefixe = '[!]'; Couleur = 'Yellow' }
+        Error   = @{ Prefixe = '[X]'; Couleur = 'Red' }
+        Success = @{ Prefixe = '[OK]'; Couleur = 'Green' }
+        Debug   = @{ Prefixe = '[.]'; Couleur = 'DarkGray' }
+    }
+    $style = $styles[$Level]
+    Write-Host -Object ($style.Prefixe + ' ' + $Message) -ForegroundColor $style.Couleur
+}
+
+function Write-TKLog {
+    <#
+    .SYNOPSIS
+        Écrit un message dans le journal technique de TechKnife.
+    .DESCRIPTION
+        Ajoute une ligne « horodatage ISO 8601 [NIVEAU] message » dans
+        logs/techknife-AAAAMMJJ.log (UTF-8 sans BOM) et l'affiche dans la console
+        via Write-TKConsole. Le niveau Debug n'est affiché que si TK_DEBUG vaut 1.
+        Si le fichier ne peut pas être écrit (ou si l'environnement n'est pas
+        initialisé), la fonction ne plante jamais : le message reste affiché.
+    .PARAMETER Message
+        Texte à journaliser.
+    .PARAMETER Level
+        Info (par défaut), Warning, Error, Success ou Debug.
+    .PARAMETER NoConsole
+        N'affiche rien dans la console (écriture dans le fichier seulement).
+    .EXAMPLE
+        Write-TKLog -Message 'Lecture des disques' -Level Info
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Message,
+
+        [ValidateSet('Info', 'Warning', 'Error', 'Success', 'Debug')]
+        [string] $Level = 'Info',
+
+        [switch] $NoConsole
+    )
+
+    $horodatage = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss.fffK', [System.Globalization.CultureInfo]::InvariantCulture)
+    $ligne = $horodatage + ' [' + $Level.ToUpperInvariant() + '] ' + $Message
+
+    if ($script:TKEnvironnement) {
+        $nomFichier = 'techknife-' + (Get-Date -Format 'yyyyMMdd') + '.log'
+        $fichier = Join-Path $script:TKEnvironnement.LogDir $nomFichier
+        try {
+            [System.IO.File]::AppendAllText($fichier, $ligne + [System.Environment]::NewLine, $script:TKUtf8SansBom)
+        }
+        catch {
+            Write-Verbose -Message "Journal non écrit ($fichier) : $($_.Exception.Message)"
+        }
+    }
+
+    $afficher = -not $NoConsole
+    if ($Level -eq 'Debug' -and $env:TK_DEBUG -ne '1') {
+        $afficher = $false
+    }
+    if ($afficher) {
+        Write-TKConsole -Message $Message -Level $Level
+    }
 }
 
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
-    'Initialize-TKEnvironment'
+    'Initialize-TKEnvironment',
+    'Write-TKConsole',
+    'Write-TKLog'
 )
