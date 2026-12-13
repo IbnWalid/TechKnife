@@ -70,24 +70,25 @@ journal() {
 }
 
 @test "se dégrade proprement sans free, ip ni lscpu" {
-  # Blocage (règle des 3 échecs) : la construction d'un PATH sans ces trois commandes
-  # bute sur les liens de /usr/bin (liens cassés, /usr/bin/X11 -> dossier).
-  # Piste : « ln -sfn » en ignorant les dossiers. Le code de repli reste relu à la main.
-  skip "blocage : PATH de test sans free/ip/lscpu (voir le rapport de mission 02)"
-  local bin="${BATS_TEST_TMPDIR}/bin"
+  # PATH en liste blanche : seules les commandes utiles au module et au socle sont
+  # reliées dans un dossier de test ; free, ip et lscpu en sont absents.
+  local bin="${BATS_TEST_TMPDIR}/bin" nom cible
   mkdir -p "$bin"
-  # Toutes les commandes du système, sauf free, ip et lscpu.
-  local chemin nom
-  for chemin in /usr/bin/* /bin/*; do
-    nom="${chemin##*/}"
-    case "$nom" in free | ip | lscpu) continue ;; esac
-    ln -sf "$chemin" "$bin/$nom"
+  for nom in bash cat cut date df dirname grep head hostname id ls mkdir mktemp nproc od \
+    readlink rm sed sort stat tail tr uname uptime wc awk chmod basename env sleep touch; do
+    cible="$(type -P "$nom" 2>/dev/null || true)"
+    if [[ -n "$cible" && -x "$cible" && ! -d "$cible" ]]; then
+      ln -s "$cible" "${bin}/${nom}"
+    fi
   done
-  PATH="$bin" run bash "$MODULE"
+  [ ! -e "${bin}/free" ] && [ ! -e "${bin}/ip" ] && [ ! -e "${bin}/lscpu" ]
+  PATH="$bin" run "${bin}/bash" "$MODULE"
   [ "$status" -eq 0 ]
   run cat "$RACINE_TK"/reports/rapport-fiche-systeme-linux-*.txt
   [[ "$output" == *"Réseau"* ]]
   [[ "$output" == *"Mémoire"* ]]
+  [[ "$output" == *"Processeur"* ]]
+  [[ "$output" != *"Processeurs logiques : ?"* ]]
 }
 
 @test "ignore les volumes snap (/dev/loop, toujours pleins) dans l'état des disques" {
