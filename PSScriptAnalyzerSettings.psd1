@@ -3,7 +3,8 @@
     # PSUseBOMForUnicodeEncodedFile (règle par défaut) impose le BOM
     # dès qu'un fichier contient des caractères non ASCII (accents).
     IncludeDefaultRules = $true
-    Severity            = @('Error', 'Warning')
+    # ParseError : un fichier que PowerShell ne sait pas lire doit être signalé.
+    Severity            = @('Error', 'Warning', 'ParseError')
     ExcludeRules        = @()
 
     Rules               = @{

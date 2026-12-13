@@ -48,6 +48,13 @@ Describe 'PSScriptAnalyzerSettings.psd1' {
     }
 }
 
+Describe 'PSScriptAnalyzerSettings.psd1 : sévérités' {
+    It 'conserve les erreurs d''analyse syntaxique (ParseError)' {
+        $donnees = Import-PowerShellDataFile -Path $script:Reglages
+        $donnees.Severity | Should -Contain 'ParseError'
+    }
+}
+
 Describe 'Détection des fichiers fautifs' -Skip:$script:SansAnalyseur {
     BeforeAll {
         Import-Module PSScriptAnalyzer -ErrorAction Stop
@@ -65,15 +72,18 @@ Describe 'Détection des fichiers fautifs' -Skip:$script:SansAnalyseur {
         $resultats.RuleName | Should -Contain 'PSUseBOMForUnicodeEncodedFile'
     }
 
-    It 'signale une syntaxe absente de PowerShell 5.1' {
+    # Double comportement attendu selon le moteur qui exécute l'analyse :
+    # - PowerShell 7 lit l'opérateur ?? ; c'est la règle PSUseCompatibleSyntax qui le signale ;
+    # - Windows PowerShell 5.1 ne sait pas lire le fichier : l'analyseur rend une ParseError.
+    # Dans les deux cas, la syntaxe incompatible 5.1 est bien détectée.
+    It 'signale une syntaxe absente de PowerShell 5.1 (PS 7 : PSUseCompatibleSyntax, PS 5.1 : ParseError)' {
         $fichier = Join-Path $script:Fixtures 'Fautif-Syntaxe7.ps1'
         $resultats = @(Invoke-ScriptAnalyzer -Path $fichier -Settings $script:Reglages)
         if ($PSVersionTable.PSVersion.Major -ge 7) {
             $resultats.RuleName | Should -Contain 'PSUseCompatibleSyntax'
         }
         else {
-            # En 5.1, le fichier ne se lit même pas : erreur d'analyse syntaxique.
-            $resultats.Count | Should -BeGreaterThan 0
+            ($resultats | ForEach-Object { [string] $_.Severity }) | Should -Contain 'ParseError'
         }
     }
 }
@@ -83,6 +93,13 @@ Describe 'tools/Invoke-Lint.ps1' -Skip:$script:SansAnalyseur {
         $dossier = Join-Path $TestDrive 'fautif'
         $null = New-Item -ItemType Directory -Path $dossier
         Copy-Item -Path (Join-Path $script:Fixtures 'Fautif-Alias.ps1') -Destination $dossier
+        Invoke-LintEnfant -Chemin $dossier | Should -Not -Be 0
+    }
+
+    It 'retourne un code non nul sur un fichier syntaxiquement invalide (ParseError)' {
+        $dossier = Join-Path $TestDrive 'invalide'
+        $null = New-Item -ItemType Directory -Path $dossier
+        Copy-Item -Path (Join-Path $script:Fixtures 'Fautif-Invalide.ps1') -Destination $dossier
         Invoke-LintEnfant -Chemin $dossier | Should -Not -Be 0
     }
 
