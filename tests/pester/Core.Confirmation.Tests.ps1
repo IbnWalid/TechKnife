@@ -86,7 +86,7 @@ Describe 'Invoke-TKAction' {
         Should -Invoke -ModuleName TechKnife.Core Read-TKHost -Times 0 -Exactly
         $resultat.Executed | Should -BeFalse
         $resultat.Description | Should -Be 'Vider le cache DNS'
-        $entrees = Get-EntreesIntervention $script:Env
+        $entrees = @(Get-EntreesIntervention $script:Env)
         $entrees.Count | Should -Be 1
         $entrees[0].type | Should -Be 'Simulation'
         $entrees[0].action | Should -Be 'Vider le cache DNS'
@@ -115,7 +115,7 @@ Describe 'Invoke-TKAction' {
         $resultat.Executed | Should -BeTrue
         $resultat.Success | Should -BeTrue
         $resultat.Error | Should -BeNullOrEmpty
-        $entrees = Get-EntreesIntervention $script:Env
+        $entrees = @(Get-EntreesIntervention $script:Env)
         $entrees[-1].type | Should -Be 'Modification'
         $entrees[-1].resultat | Should -Be 'Réussi'
     }
@@ -131,7 +131,7 @@ Describe 'Invoke-TKAction' {
         $resultat.Executed | Should -BeTrue
         $resultat.Success | Should -BeFalse
         $resultat.Error | Should -Be 'Service introuvable'
-        $entrees = Get-EntreesIntervention $script:Env
+        $entrees = @(Get-EntreesIntervention $script:Env)
         $entrees[-1].type | Should -Be 'Modification'
         $entrees[-1].resultat | Should -BeLike 'Échec*Service introuvable*'
     }
