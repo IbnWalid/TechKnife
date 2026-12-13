@@ -1,6 +1,6 @@
 ﻿# .TOOLKIT
 # Name: Fiche système
-# Category: Diagnostic
+# Category: Inventaire
 # Level: N1
 # Platform: Windows
 # RequiresAdmin: false
@@ -175,7 +175,7 @@ function Get-TKSystemInfoSection {
         }
         $statut = 'OK'
         $resume = "La mémoire est suffisante : $pourcent % est libre."
-        if ($pourcent -lt 10) {
+        if ((100 - $pourcent) -ge (Get-TKThreshold -Name 'MemoireUtiliseeAttentionPct')) {
             $statut = 'Attention'
             $resume = "La mémoire est presque saturée ($pourcent % libre) : la machine peut ralentir."
         }
@@ -190,7 +190,7 @@ function Get-TKSystemInfoSection {
         $duree = (Get-Date) - $demarrage
         $statut = 'OK'
         $resume = "La machine a redémarré il y a $([int] $duree.TotalDays) jour(s)."
-        if ($duree.TotalDays -gt 30) {
+        if ($duree.TotalDays -gt (Get-TKThreshold -Name 'UptimeAttentionJours')) {
             $statut = 'Attention'
             $resume = "La machine n'a pas redémarré depuis $([int] $duree.TotalDays) jours : un redémarrage est conseillé pour appliquer les mises à jour."
         }
@@ -226,11 +226,11 @@ function Get-TKSystemInfoSection {
             if ($d.Size -gt 0) {
                 $pourcent = [math]::Round(100 * [double] $d.FreeSpace / [double] $d.Size)
             }
-            if ($pourcent -lt 10) {
+            if ($pourcent -lt (Get-TKThreshold -Name 'DisqueLibreCritiquePct')) {
                 $statut = 'Critique'
                 $alertes += $d.DeviceID
             }
-            elseif ($pourcent -lt 20 -and $statut -ne 'Critique') {
+            elseif ($pourcent -lt (Get-TKThreshold -Name 'DisqueLibreAttentionPct') -and $statut -ne 'Critique') {
                 $statut = 'Attention'
                 $alertes += $d.DeviceID
             }

@@ -10,6 +10,8 @@ TK_ROOT_DIR="${TK_ROOT_DIR:-}"
 TK_LOG_DIR="${TK_LOG_DIR:-}"
 TK_REPORT_DIR="${TK_REPORT_DIR:-}"
 TK_IS_FALLBACK="${TK_IS_FALLBACK:-0}"
+# Dossier du cœur (pour trouver config/ quel que soit le dossier courant).
+TK_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
 # tk_version : affiche la version de TechKnife.
 tk_version() {
@@ -448,4 +450,231 @@ tk_cleanup_fallback() {
     printf 'Dossier de repli supprimé : %s\n' "$dossier"
   fi
   return 0
+}
+
+# --- Moteur de vérifications (constat, explication, conseil) -----------------
+# Même format que le moteur PowerShell : statuts OK, Info, Attention, Critique,
+# NonVerifie ; pastilles ASCII ; résultats dans logs/resultats-<module>-<session>.tsv
+# (une ligne par vérification : id, statut, catégorie, constat, explication, conseils
+# séparés par « | »).
+
+# tk_seuil <nom> [défaut] : lit un seuil de config/seuils.conf (NOM=entier, sans
+# source ni eval). Code 1 si le seuil est absent et sans valeur par défaut.
+tk_seuil() {
+  local nom="${1:?tk_seuil : nom requis}" defaut="${2:-}" fichier ligne
+  fichier="${TK_CORE_DIR}/../config/seuils.conf"
+  if [[ -r "$fichier" ]]; then
+    while IFS= read -r ligne || [[ -n "$ligne" ]]; do
+      ligne="${ligne%$'\r'}"
+      if [[ "$ligne" =~ ^[[:space:]]*([A-Za-z0-9]+)=([0-9]+)[[:space:]]*$ && "${BASH_REMATCH[1]}" == "$nom" ]]; then
+        printf '%s\n' "${BASH_REMATCH[2]}"
+        return 0
+      fi
+    done < "$fichier"
+  fi
+  if [[ -n "$defaut" ]]; then
+    printf '%s\n' "$defaut"
+    return 0
+  fi
+  printf '[X] Seuil inconnu : %s (à ajouter dans config/seuils.conf et config/seuils.psd1).\n' "$nom" >&2
+  return 1
+}
+
+# tk_color_enabled : code 0 si la sortie standard est un terminal et NO_COLOR absent.
+tk_color_enabled() {
+  [[ -z "${NO_COLOR:-}" && -t 1 ]]
+}
+
+# _tk_check_pastille <statut> : pastille ASCII et code couleur ANSI.
+_tk_check_pastille() {
+  case "$1" in
+    OK) printf '[ OK ]\t32' ;;
+    Info) printf '[ i ]\t36' ;;
+    Attention) printf '[ ! ]\t33' ;;
+    Critique) printf '[ X ]\t31' ;;
+    NonVerifie) printf '[ ? ]\t90' ;;
+    *) return 1 ;;
+  esac
+}
+
+# tk_check_line <statut> <constat> : ligne de console, pastille alignée sur 6 caractères.
+tk_check_line() {
+  local statut="$1" constat="$2" info pastille couleur
+  info="$(_tk_check_pastille "$statut")" || return 1
+  pastille="${info%%$'\t'*}"
+  couleur="${info##*$'\t'}"
+  if tk_color_enabled; then
+    printf '\033[%sm%-6s\033[0m %s\n' "$couleur" "$pastille" "$constat"
+  else
+    printf '%-6s %s\n' "$pastille" "$constat"
+  fi
+}
+
+# tk_check_detail <explication> <conseils séparés par |> : lignes de détail.
+tk_check_detail() {
+  local explication="$1" conseils="$2" retrait="       " n=0 conseil
+  local -a etapes=()
+  if [[ -n "$explication" ]]; then
+    printf '%sPourquoi : %s\n' "$retrait" "$explication"
+  fi
+  IFS='|' read -r -a etapes <<< "$conseils"
+  for conseil in "${etapes[@]}"; do
+    conseil="${conseil#"${conseil%%[![:space:]]*}"}"
+    conseil="${conseil%"${conseil##*[![:space:]]}"}"
+    [[ -n "$conseil" ]] || continue
+    n=$((n + 1))
+    printf '%s%d. %s\n' "$retrait" "$n" "$conseil"
+  done
+}
+
+# tk_check_file : chemin du fichier de résultats du module courant.
+tk_check_file() {
+  printf '%s/resultats-%s-%s.tsv\n' "$TK_LOG_DIR" "${TK_MODULE_ID:-${TK_CHECK_MODULE_ID:-module}}" "$TK_SESSION_ID"
+}
+
+# _tk_tsv <texte> : texte sur une ligne, sans tabulation (champ TSV).
+_tk_tsv() {
+  local t="$1"
+  t="${t//$'\t'/ }"
+  t="${t//$'\r'/ }"
+  t="${t//$'\n'/ }"
+  printf '%s' "$t"
+}
+
+# tk_check <id> <statut> <constat> <explication> <conseils> [catégorie]
+# Enregistre une vérification, l'inscrit au journal d'intervention (Consultation)
+# et affiche sa ligne. Catégorie par défaut : TK_CHECK_CATEGORY, sinon « Général ».
+tk_check() {
+  local id="${1:-}" statut="${2:-}" constat="${3:-}" explication="${4:-}" conseils="${5:-}"
+  local categorie="${6:-${TK_CHECK_CATEGORY:-Général}}"
+  if [[ -z "$id" || -z "$constat" ]] || ! _tk_check_pastille "$statut" > /dev/null; then
+    printf '[X] tk_check : id, statut (OK, Info, Attention, Critique, NonVerifie) et constat requis.\n' >&2
+    return 1
+  fi
+  if [[ -n "${TK_LOG_DIR:-}" && -n "${TK_SESSION_ID:-}" ]]; then
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(_tk_tsv "$id")" "$statut" "$(_tk_tsv "$categorie")" "$(_tk_tsv "$constat")" \
+      "$(_tk_tsv "$explication")" "$(_tk_tsv "$conseils")" >> "$(tk_check_file)" 2>/dev/null || true
+    tk_intervention "Vérification : ${id}" "$id" Consultation "${statut} - ${constat}" || true
+  fi
+  printf '  '
+  tk_check_line "$statut" "$constat"
+}
+
+# tk_check_summary [fichier] : « 12 OK · 2 à surveiller · 1 critique · 1 non vérifiée ».
+tk_check_summary() {
+  local fichier="${1:-$(tk_check_file)}" ok=0 att=0 crit=0 nv=0 info=0 statut _
+  if [[ -r "$fichier" ]]; then
+    while IFS=$'\t' read -r _ statut _; do
+      case "$statut" in
+        OK) ok=$((ok + 1)) ;;
+        Attention) att=$((att + 1)) ;;
+        Critique) crit=$((crit + 1)) ;;
+        NonVerifie) nv=$((nv + 1)) ;;
+        Info) info=$((info + 1)) ;;
+      esac
+    done < "$fichier"
+  fi
+  local s_crit="critique" s_nv="vérifiée"
+  [[ $crit -gt 1 ]] && s_crit="critiques"
+  [[ $nv -gt 1 ]] && s_nv="vérifiées"
+  printf '%d OK · %d à surveiller · %d %s · %d non %s' "$ok" "$att" "$crit" "$s_crit" "$nv" "$s_nv"
+  if [[ $info -gt 0 ]]; then
+    printf ' · %d info' "$info"
+  fi
+  printf '\n'
+}
+
+# _tk_executive_summary <total> <critiques> <à surveiller> <non vérifiées> : phrase pour le dirigeant.
+_tk_executive_summary() {
+  local total="$1" crit="$2" att="$3" nv="$4" phrase s
+  if [[ $crit -eq 0 && $att -eq 0 ]]; then
+    phrase="Sur ${total} points vérifiés, aucun point critique ni à surveiller."
+  else
+    local -a morceaux=()
+    if [[ $crit -gt 0 ]]; then
+      s=""; [[ $crit -gt 1 ]] && s="s"
+      morceaux+=("${crit} point${s} critique${s}")
+    fi
+    if [[ $att -gt 0 ]]; then
+      s=""; [[ $att -gt 1 ]] && s="s"
+      morceaux+=("${att} point${s} à surveiller")
+    fi
+    if [[ ${#morceaux[@]} -eq 2 ]]; then
+      phrase="Sur ${total} points vérifiés : ${morceaux[0]} et ${morceaux[1]}."
+    else
+      phrase="Sur ${total} points vérifiés : ${morceaux[0]}."
+    fi
+    [[ $crit -gt 0 ]] && phrase+=" Les points critiques demandent une action rapide."
+  fi
+  [[ $nv -gt 0 ]] && phrase+=" ${nv} point(s) n'ont pas pu être vérifiés."
+  printf '%s\n' "$phrase"
+}
+
+# _tk_slug <titre> : nom de fichier FAT32 (minuscules, sans accents, tirets).
+_tk_slug() {
+  local t="${1,,}" a
+  local -A accents=([à]=a [â]=a [ä]=a [é]=e [è]=e [ê]=e [ë]=e [î]=i [ï]=i [ô]=o [ö]=o [ù]=u [û]=u [ü]=u [ç]=c [œ]=oe [æ]=ae)
+  for a in "${!accents[@]}"; do
+    t="${t//"$a"/"${accents[$a]}"}"
+  done
+  t="$(printf '%s' "$t" | LC_ALL=C sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' -e 's/-$//')"
+  printf '%s\n' "${t:-rapport}"
+}
+
+# tk_check_report <titre> [fichier de résultats...] : rapport texte des vérifications
+# (résumé pour le dirigeant, points critiques, points à surveiller, détail).
+# Affiche le chemin du rapport. Plusieurs fichiers : un seul rapport (bilan rapide).
+tk_check_report() {
+  local titre="${1:?tk_check_report : titre requis}"
+  shift
+  local -a fichiers=("$@")
+  [[ ${#fichiers[@]} -eq 0 ]] && fichiers=("$(tk_check_file)")
+  local -a lignes=()
+  local f l
+  for f in "${fichiers[@]}"; do
+    [[ -r "$f" ]] || continue
+    while IFS= read -r l; do
+      [[ -n "$l" ]] && lignes+=("$l")
+    done < "$f"
+  done
+  local total=${#lignes[@]} crit=0 att=0 nv=0 id statut categorie constat explication conseils
+  for l in "${lignes[@]}"; do
+    IFS=$'\t' read -r id statut categorie constat explication conseils <<< "$l"
+    case "$statut" in
+      Critique) crit=$((crit + 1)) ;;
+      Attention) att=$((att + 1)) ;;
+      NonVerifie) nv=$((nv + 1)) ;;
+    esac
+  done
+  local rapport
+  rapport="${TK_REPORT_DIR}/rapport-$(_tk_slug "$titre")-${TK_SESSION_ID}.txt"
+  {
+    printf '%s\n' "$titre"
+    printf '%*s\n' "${#titre}" '' | tr ' ' '='
+    printf 'Machine : %s - Date : %s - TechKnife %s - Session : %s\n' "$(uname -n 2>/dev/null)" \
+      "$(date '+%d/%m/%Y %H:%M')" "$TK_VERSION" "$TK_SESSION_ID"
+    printf 'Bilan : %s.\n\n' "$(cat "${fichiers[@]}" 2>/dev/null | tk_check_summary /dev/stdin)"
+    printf 'Résumé : %s\n' "$(_tk_executive_summary "$total" "$crit" "$att" "$nv")"
+    local groupe titre_groupe
+    for groupe in Critique Attention; do
+      titre_groupe="POINTS CRITIQUES"
+      [[ "$groupe" == "Attention" ]] && titre_groupe="POINTS À SURVEILLER"
+      [[ "$groupe" == "Critique" && $crit -eq 0 ]] && continue
+      [[ "$groupe" == "Attention" && $att -eq 0 ]] && continue
+      printf '\n%s\n' "$titre_groupe"
+      for l in "${lignes[@]}"; do
+        IFS=$'\t' read -r id statut categorie constat explication conseils <<< "$l"
+        [[ "$statut" == "$groupe" ]] || continue
+        printf '\n%s (%s)\n' "$(NO_COLOR=1 tk_check_line "$statut" "$constat")" "$categorie"
+        tk_check_detail "$explication" "$conseils" | sed 's/^     //'
+      done
+    done
+    printf '\nDÉTAIL DES VÉRIFICATIONS\n'
+    for l in "${lignes[@]}"; do
+      IFS=$'\t' read -r id statut categorie constat explication conseils <<< "$l"
+      printf '  %s (%s)\n' "$(NO_COLOR=1 tk_check_line "$statut" "$constat")" "$categorie"
+    done
+    printf "\nJournal d'intervention : intervention-%s.jsonl (dossier logs).\n" "$TK_SESSION_ID"
+  } > "$rapport" || return 1
+  printf '%s\n' "$rapport"
 }

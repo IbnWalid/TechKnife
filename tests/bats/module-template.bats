@@ -6,7 +6,7 @@ setup() {
   RACINE="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
   RACINE_TK="${BATS_TEST_TMPDIR}/tk"
   mkdir -p "${RACINE_TK}/modules/exemple"
-  cp -r "${RACINE}/core" "${RACINE_TK}/"
+  cp -r "${RACINE}/core" "${RACINE}/config" "${RACINE_TK}/"
   COPIE="${RACINE_TK}/modules/exemple/module-template.sh"
   cp "${RACINE}/templates/module-template.sh" "$COPIE"
   unset TK_ROOT TK_SESSION_ID TK_DRY_RUN TK_FORCE
