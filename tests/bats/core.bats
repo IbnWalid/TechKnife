@@ -336,3 +336,76 @@ entete_valide() {
   run tk_version
   [ "$output" = "0.1.0" ]
 }
+
+# --- tk_export_intervention --------------------------------------------------
+
+@test "tk_export_intervention écrit un résumé texte en trois parties, valeurs déséchappées" {
+  tk_init_env "$TK_TEST_ROOT"
+  tk_intervention "Lecture" 'C:\Temp "test"' Consultation "OK" "Module A"
+  tk_intervention "Écrire une note" "/tmp/note" Simulation "Simulé" "Module B"
+  run tk_export_intervention
+  [ "$status" -eq 0 ]
+  local fichier="${TK_REPORT_DIR}/intervention-${TK_SESSION_ID}.txt"
+  [ "$output" = "$fichier" ]
+  run cat "$fichier"
+  [[ "$output" == *"Journal d'intervention TechKnife"* ]]
+  [[ "$output" == *"Ce qui a été consulté"* ]]
+  [[ "$output" == *'Lecture - C:\Temp "test" - OK (Module A)'* ]]
+  [[ "$output" == *"Ce qui a été modifié"*"Rien."* ]]
+  [[ "$output" == *"Ce qui a été seulement simulé"*"Écrire une note - /tmp/note - Simulé (Module B)"* ]]
+}
+
+@test "tk_export_intervention sans journal : code 1 et message clair" {
+  tk_init_env "$TK_TEST_ROOT"
+  run tk_export_intervention
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"introuvable"* ]]
+}
+
+# --- tk_cleanup_fallback -----------------------------------------------------
+
+# Force un repli : le dossier TechKnife est placé sous un fichier.
+initialiser_repli() {
+  printf 'occupé\n' > "${BATS_TEST_TMPDIR}/fichier"
+  tk_init_env "${BATS_TEST_TMPDIR}/fichier/TechKnife" 2>/dev/null
+}
+
+@test "tk_cleanup_fallback : rien à faire quand on travaille sur la clé" {
+  tk_init_env "$TK_TEST_ROOT"
+  TK_FORCE=1 run tk_cleanup_fallback
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -d "$TK_TEST_ROOT/logs" ]
+}
+
+@test "tk_cleanup_fallback : affiche le chemin, propose l'ouverture puis supprime après confirmation" {
+  initialiser_repli
+  local repli="$TK_ROOT_DIR"
+  [ "$TK_IS_FALLBACK" = "1" ]
+  # shellcheck disable=SC2317 # remplacements appelés par tk_cleanup_fallback
+  _tk_is_interactive() { return 0; }
+  # shellcheck disable=SC2317
+  _tk_open_folder() { printf 'OUVERT:%s\n' "$1"; }
+  run tk_cleanup_fallback <<< $'o\no\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$repli"* ]]
+  [[ "$output" == *"OUVERT:${repli}"* ]]
+  [ ! -e "$repli" ]
+}
+
+@test "tk_cleanup_fallback : rien n'est supprimé sans confirmation (session non interactive)" {
+  initialiser_repli
+  local repli="$TK_ROOT_DIR"
+  run tk_cleanup_fallback < /dev/null
+  [ "$status" -eq 0 ]
+  [ -d "$repli/logs" ]
+}
+
+@test "tk_cleanup_fallback : refuse de supprimer un dossier qui n'est pas un repli TechKnife" {
+  initialiser_repli
+  mkdir -p "${BATS_TEST_TMPDIR}/autre"
+  TK_ROOT_DIR="${BATS_TEST_TMPDIR}/autre"
+  TK_FORCE=1 run tk_cleanup_fallback
+  [ -d "${BATS_TEST_TMPDIR}/autre" ]
+  [[ "$output" == *"refusée"* ]]
+}
