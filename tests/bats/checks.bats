@@ -99,3 +99,35 @@ setup() {
   NO_COLOR=1 run tk_color_enabled
   [ "$status" -eq 1 ]
 }
+
+@test "tk_diagnostic_begin puis tk_diagnostic_end : rapport texte, chemin enregistré, récapitulatif" {
+  tk_diagnostic_begin "Santé du serveur" > /dev/null
+  tk_check a Attention "Disque à 85 %" "Peu de place" "Faire du tri" Stockage > /dev/null
+  run tk_diagnostic_end "Santé du serveur" txt
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Bilan : 0 OK · 1 à surveiller · 0 critique · 0 non vérifiée"* ]]
+  local sidecar="${TK_LOG_DIR}/resultats-tk-test-${TK_SESSION_ID}.rapport"
+  [ -f "$sidecar" ]
+  [ -f "$(cat "$sidecar")" ]
+}
+
+@test "tk_diagnostic_begin efface les résultats d'un lancement précédent" {
+  tk_check a OK "ancien" "" "" > /dev/null
+  tk_diagnostic_begin "Test" > /dev/null
+  [ ! -e "$(tk_check_file)" ]
+}
+
+@test "pendant un bilan rapide (TK_QUICKSCAN=1) : pas de ligne par vérification, pas de rapport" {
+  export TK_QUICKSCAN=1
+  tk_diagnostic_begin "Réseau Linux" > /dev/null
+  run tk_check a Critique "Passerelle injoignable" "" ""
+  [ -z "$output" ]
+  run tk_diagnostic_end "Réseau Linux" txt
+  [[ "$output" == "  Réseau Linux : 0 OK · 0 à surveiller · 1 critique · 0 non vérifiée" ]]
+  [ -z "$(ls "$TK_REPORT_DIR")" ]
+}
+
+@test "tk_progress : silencieux hors terminal" {
+  run tk_progress 2 9 "Événements"
+  [ -z "$output" ]
+}
