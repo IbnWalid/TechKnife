@@ -33,6 +33,8 @@
     # Décalage d'heure avec la source de temps (Kerberos tolère 5 minutes par défaut).
     DecalageHeureAttentionSec          = 60
     DecalageHeureCritiqueSec           = 300
+    # Stratégies de groupe : dernière application réussie trop ancienne (jours).
+    StrategiesAttentionJours           = 7
     # Signal Wi-Fi (qualité en %).
     WifiSignalAttentionPct             = 50
     WifiSignalCritiquePct              = 30
