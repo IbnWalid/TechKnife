@@ -140,13 +140,19 @@ si_demarrage() {
   si_section "Démarrage" "$statut" "$resume" "Temps de fonctionnement : ${jours} j ${heures} h"
 }
 
+# si_df : lecture brute de df (fonction séparée pour pouvoir la remplacer en test).
+si_df() {
+  df -P -k 2>/dev/null
+}
+
 si_disques() {
   local -a lignes=() alertes=()
   local statut=OK source taille libre point pourcent
   while read -r source taille _ libre _ point; do
     [[ "$taille" =~ ^[0-9]+$ ]] || continue
     [[ "$taille" -gt 0 ]] || continue
-    case "$source" in tmpfs | devtmpfs | overlay | squashfs | none | udev) continue ;; esac
+    # Systèmes virtuels et volumes snap (/dev/loop, toujours pleins) : sans intérêt ici.
+    case "$source" in tmpfs | devtmpfs | overlay | squashfs | none | udev | /dev/loop*) continue ;; esac
     pourcent=$((100 * libre / taille))
     if [[ $pourcent -lt 10 ]]; then
       statut=Critique
@@ -156,7 +162,7 @@ si_disques() {
       alertes+=("$point")
     fi
     lignes+=("${point} : $((taille / 1048576)) Go, libre $((libre / 1048576)) Go (${pourcent} %)")
-  done < <(df -P -k 2>/dev/null | tail -n +2)
+  done < <(si_df | tail -n +2)
   if [[ ${#lignes[@]} -eq 0 ]]; then
     si_lu "disques" "df" "Indisponible"
     si_section "Disques" Attention "Cette information n'a pas pu être lue sur la machine."
