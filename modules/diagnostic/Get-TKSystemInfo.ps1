@@ -215,6 +215,13 @@ function Get-TKSystemInfoSection {
         $statut = 'OK'
         $alertes = @()
         foreach ($d in $disques.Donnees) {
+            # Volume sans taille lisible (BitLocker verrouillé, RAW) : listé, sans fausse alerte.
+            if (-not $d.Size) {
+                $lignes += [pscustomobject]@{
+                    'Lecteur' = $d.DeviceID; 'Nom' = $d.VolumeName; 'Taille' = 'illisible'; 'Libre' = 'illisible'; '% libre' = 'illisible'
+                }
+                continue
+            }
             $pourcent = 0
             if ($d.Size -gt 0) {
                 $pourcent = [math]::Round(100 * [double] $d.FreeSpace / [double] $d.Size)

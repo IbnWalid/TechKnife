@@ -61,8 +61,20 @@ definir_session() {
   [[ "$output" == *"repli"* ]]
   tk_init_env "${BATS_TEST_TMPDIR}/fichier/TechKnife" 2>/dev/null
   [ "$TK_IS_FALLBACK" = "1" ]
-  [ "$TK_LOG_DIR" = "$TMPDIR/TechKnife/logs" ]
+  [ "$TK_LOG_DIR" = "$TMPDIR/TechKnife-$(id -u)/logs" ]
   [ -d "$TK_LOG_DIR" ]
+}
+
+@test "tk_init_env : le repli est privé (700) et refuse un dossier piégé par un lien" {
+  printf 'occupé\n' > "${BATS_TEST_TMPDIR}/fichier"
+  tk_init_env "${BATS_TEST_TMPDIR}/fichier/TechKnife" 2>/dev/null
+  [ "$(stat -c '%a' "$TMPDIR/TechKnife-$(id -u)")" = "700" ]
+  rm -rf "$TMPDIR/TechKnife-$(id -u)"
+  mkdir -p "${BATS_TEST_TMPDIR}/ailleurs"
+  ln -s "${BATS_TEST_TMPDIR}/ailleurs" "$TMPDIR/TechKnife-$(id -u)"
+  run tk_init_env "${BATS_TEST_TMPDIR}/fichier/TechKnife"
+  [ "$status" -eq 1 ]
+  [ -z "$(ls -A "${BATS_TEST_TMPDIR}/ailleurs")" ]
 }
 
 @test "tk_init_env se replie sur un vrai dossier en lecture seule (hors root)" {
@@ -288,6 +300,25 @@ entete_valide() {
   [ "$status" -eq 1 ]
   run tk_parse_header "${BATS_TEST_TMPDIR}/absent.sh"
   [ "$status" -eq 1 ]
+}
+
+@test "tk_parse_header : Description absente → champ « - » (les champs ne se décalent pas)" {
+  tk_init_env "$TK_TEST_ROOT"
+  local f="${BATS_TEST_TMPDIR}/m.sh"
+  entete_valide | grep -v '^# Description' > "$f"
+  run tk_parse_header "$f"
+  [ "$status" -eq 0 ]
+  IFS=$'\t' read -r _ _ _ _ _ _ _ description chemin <<< "$output"
+  [ "$description" = "-" ]
+  [ "$chemin" = "$f" ]
+}
+
+@test "tk_parse_header lit un en-tête en ligne 1 d'un fichier avec BOM (.ps1)" {
+  tk_init_env "$TK_TEST_ROOT"
+  local f="${BATS_TEST_TMPDIR}/Module.ps1"
+  { printf '\xef\xbb\xbf'; entete_valide | tail -n +2; } > "$f"
+  run tk_parse_header "$f"
+  [ "$status" -eq 0 ]
 }
 
 @test "tk_parse_header : par prudence, ModifiesSystem absent vaut true et Level absent N2" {

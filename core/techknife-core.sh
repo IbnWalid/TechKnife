@@ -46,17 +46,36 @@ _tk_new_session_id() {
   printf '%s-%s' "$(date +%Y%m%d-%H%M%S)" "$alea"
 }
 
+# _tk_private_fallback <dossier> : crée ou vérifie un dossier de repli privé
+# (700, appartenant à l'utilisateur, pas un lien symbolique). Code 1 sinon.
+_tk_private_fallback() {
+  local dossier="$1"
+  if [[ -L "$dossier" ]]; then
+    printf '[X] Repli refusé : %s est un lien symbolique.\n' "$dossier" >&2
+    return 1
+  fi
+  if [[ ! -d "$dossier" ]]; then
+    mkdir -m 700 -- "$dossier" 2>/dev/null || return 1
+  fi
+  if [[ ! -O "$dossier" ]]; then
+    printf '[X] Repli refusé : %s appartient à un autre utilisateur.\n' "$dossier" >&2
+    return 1
+  fi
+  chmod 700 -- "$dossier" 2>/dev/null || return 1
+}
+
 # tk_init_env <dossier TechKnife> : prépare logs/ et reports/.
-# Si le dossier n'est pas inscriptible (clé USB verrouillée), se replie dans
-# ${TMPDIR:-/tmp}/TechKnife et le signale. Renseigne TK_ROOT_DIR, TK_LOG_DIR,
+# Si le dossier n'est pas inscriptible (clé USB verrouillée), se replie dans un
+# dossier privé ${TMPDIR:-/tmp}/TechKnife-<uid> (700) et le signale. Renseigne TK_ROOT_DIR, TK_LOG_DIR,
 # TK_REPORT_DIR, TK_IS_FALLBACK et TK_SESSION_ID (repris s'il est bien formé).
 tk_init_env() {
   local racine="${1:?tk_init_env : dossier de TechKnife requis}"
-  local repli="${TMPDIR:-/tmp}/TechKnife"
+  local repli
+  repli="${TMPDIR:-/tmp}/TechKnife-$(id -u 2>/dev/null || printf 'inconnu')"
 
   TK_IS_FALLBACK=0
   if ! _tk_prepare_dirs "$racine"; then
-    if ! _tk_prepare_dirs "$repli"; then
+    if ! _tk_private_fallback "$repli" || ! _tk_prepare_dirs "$repli"; then
       printf '[X] Aucun dossier inscriptible : ni %s ni le repli %s.\n' "$racine" "$repli" >&2
       return 1
     fi
@@ -234,7 +253,7 @@ tk_run() {
 # tk_parse_header <fichier> : lit l'en-tête .TOOLKIT (30 premières lignes, hors
 # bloc de commentaire PowerShell). Affiche une ligne séparée par des tabulations :
 # id, nom, catégorie, niveau, plateforme, requires_admin, modifies_system,
-# description, chemin. Code 1 (avertissement au journal) si absent ou invalide.
+# description (« - » si absente : un champ vide décalerait la lecture), chemin. Code 1 (avertissement au journal) si absent ou invalide.
 tk_parse_header() {
   local fichier="${1:-}"
   local -A champs=()
@@ -255,6 +274,8 @@ tk_parse_header() {
       break
     fi
     ligne="${ligne%$'\r'}"
+    # BOM UTF-8 (obligatoire pour les .ps1) en tête de la première ligne.
+    [[ $n -eq 1 ]] && ligne="${ligne#$'\xef\xbb\xbf'}"
     ligne="${ligne#"${ligne%%[![:space:]]*}"}"
     if [[ $dans_bloc -eq 1 ]]; then
       [[ "$ligne" == *'#>'* ]] && dans_bloc=0
@@ -318,5 +339,5 @@ tk_parse_header() {
   local id="${fichier##*/}"
   id="${id%.*}"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${champs[Name]}" "${champs[Category]}" \
-    "$niveau" "$plateforme" "$admin" "$modifie" "${champs[Description]:-}" "$fichier"
+    "$niveau" "$plateforme" "$admin" "$modifie" "${champs[Description]:--}" "$fichier"
 }

@@ -89,3 +89,18 @@ journal() {
   [[ "$output" == *"Réseau"* ]]
   [[ "$output" == *"Mémoire"* ]]
 }
+
+@test "ignore les volumes snap (/dev/loop, toujours pleins) dans l'état des disques" {
+  # shellcheck source=../../modules/linux/tk-system-info.sh
+  source "$MODULE"
+  # shellcheck disable=SC2317 # remplace la lecture de df ; appelée par si_disques
+  si_df() {
+    printf '%s\n' 'Filesystem 1024-blocks Used Available Capacity Mounted on' \
+      '/dev/sda1 100000000 40000000 60000000 40% /' \
+      '/dev/loop0 56832 56832 0 100% /snap/core18/2829'
+  }
+  tk_init_env "$RACINE_TK" 2>/dev/null
+  si_disques 2>/dev/null
+  [ "$SI_NB_CRITIQUE" -eq 0 ]
+  [[ "${SI_LIGNES[*]}" != *"/snap/"* ]]
+}

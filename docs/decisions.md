@@ -25,3 +25,9 @@ Chaque entrée : Pourquoi / Alternatives / Compromis.
 - **Pourquoi** : une ligne JSON par action (`logs/intervention-<SessionId>.jsonl`, UTF-8 sans BOM) se lit par une machine, s'ajoute sans relire le fichier, peut être collectée tel quel par un agent Wazuh, et sert de source unique au résumé client (`Export-TKIntervention`, Txt ou Html).
 - **Alternatives** : un seul document JSON (à réécrire entièrement à chaque action, corrompu en cas de coupure) ; CSV (échappement fragile, pas de typage) ; journal d'événements Windows (écriture sur la machine du client, droits requis, pas de Linux).
 - **Compromis** : le fichier brut n'est pas fait pour le client ; c'est le résumé exporté (consulté, modifié, simulé) qui lui est remis. Un fichier partiellement écrit perd au plus sa dernière ligne, ignorée à la lecture.
+
+## DEC-014 — Repli Linux privé par utilisateur
+
+- **Pourquoi** : sous Linux, `/tmp` est partagé ; un dossier de repli fixe (`/tmp/TechKnife`) pouvait être créé à l'avance par un autre utilisateur local et piégé par des liens symboliques, y compris pendant un lancement avec `sudo`. Le repli Bash est donc `${TMPDIR:-/tmp}/TechKnife-<uid>`, créé en 700, propriétaire vérifié, lien symbolique refusé.
+- **Alternatives** : `mktemp -d` à chaque session (journaux dispersés, impossible de retrouver la session précédente) ; `$XDG_RUNTIME_DIR` (absent hors session graphique et sous `sudo`).
+- **Compromis** : le chemin dépend de l'utilisateur (root et technicien n'ont pas le même repli). Sous Windows, TEMP est déjà propre à chaque utilisateur ; la branche Linux d'`Initialize-TKEnvironment` (PowerShell 7) garde `TechKnife` et sera alignée si le launcher PowerShell devient une cible Linux.

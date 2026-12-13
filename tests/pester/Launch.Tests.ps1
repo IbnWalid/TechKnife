@@ -128,7 +128,15 @@ Describe 'Launch.ps1 (fonctions)' {
     It 'construit la commande enfant : même moteur, -NoProfile, -File et -DryRun en simulation' {
         $ok = $script:Modules | Where-Object { $_.Id -eq 'Ok' }
         $commande = Get-TKModuleCommand -Info $ok -DryRun
-        $commande.Executable | Should -Be $script:Moteur
+        # Calculé depuis $PSHOME (et non depuis le processus hôte, qui peut être l'ISE).
+        $attendu = Join-Path $PSHOME 'pwsh'
+        if ($PSVersionTable.PSEdition -ne 'Core') {
+            $attendu = Join-Path $PSHOME 'powershell.exe'
+        }
+        elseif ($script:SurWindows) {
+            $attendu = Join-Path $PSHOME 'pwsh.exe'
+        }
+        $commande.Executable | Should -Be $attendu
         $commande.Arguments | Should -Contain '-NoProfile'
         $commande.Arguments | Should -Contain '-File'
         $commande.Arguments[-1] | Should -Be '-DryRun'
