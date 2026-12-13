@@ -13,3 +13,9 @@ Chaque entrée : Pourquoi / Alternatives / Compromis.
 - **Pourquoi** : une seule source de vérité ; chaque job CI appelle `tools/check.sh <étape>`, `tools/Invoke-Lint.ps1` ou `tools/Invoke-Tests.ps1`, donc un échec CI se rejoue à l'identique en local.
 - **Alternatives** : logique de test écrite dans le YAML (dupliquée, impossible à lancer hors GitHub) ; actions toutes faites du Marketplace (dépendances tierces de plus, comportement opaque).
 - **Compromis** : le YAML ne garde que l'installation des outils (versions épinglées) ; les scripts tools/ doivent rester compatibles Linux, Windows PowerShell 5.1 et PowerShell 7.
+
+## DEC-012 — SessionId et repli TEMP
+
+- **Pourquoi** : sur une clé USB verrouillée, TechKnife doit continuer à fonctionner ; il se replie dans `TEMP\TechKnife` (ou `${TMPDIR:-/tmp}/TechKnife`), le signale et l'indique dans `IsFallback`. Le SessionId `yyyyMMdd-HHmmss-xxxxxx` (6 hexadécimaux aléatoires) trie les sessions par date et ne contient que des caractères valides en FAT32.
+- **Alternatives** : échouer net si la clé est en lecture seule (inutilisable en intervention) ; écrire dans le profil utilisateur (laisse des traces durables chez le client) ; GUID complet comme SessionId (illisible, ni tri ni date).
+- **Compromis** : en repli, journaux et rapports restent sur la machine du client jusqu'au nettoyage de fin de session ; l'écriture est vérifiée par un fichier sonde créé puis supprimé aussitôt.
