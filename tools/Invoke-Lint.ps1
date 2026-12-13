@@ -4,7 +4,8 @@
 .DESCRIPTION
     Analyse les fichiers .ps1, .psm1 et .psd1 avec PSScriptAnalyzerSettings.psd1.
     Le dossier tests/fixtures (fichiers volontairement fautifs) est ignoré.
-    Code retour : 0 si aucun avertissement ni erreur, 1 sinon, 2 si PSScriptAnalyzer manque.
+    Bloquants : Warning, Error et ParseError (fichier illisible pour PowerShell).
+    Code retour : 0 si aucun problème bloquant, 1 sinon, 2 si PSScriptAnalyzer manque.
 .PARAMETER Path
     Dossier à analyser. Par défaut : la racine du dépôt.
 .EXAMPLE
@@ -43,9 +44,13 @@ $fichiers = Get-ChildItem -LiteralPath $racine -Recurse -File -Include '*.ps1', 
         -not ($exclus | Where-Object { $chemin.Contains($_) })
     }
 
+# Sévérités imposées ici, quels que soient les réglages : sans ParseError, un fichier
+# syntaxiquement invalide (ex. syntaxe PowerShell 7 lue par 5.1) passerait sans erreur.
+$severitesBloquantes = @('Error', 'Warning', 'ParseError')
+
 $resultats = @()
 foreach ($fichier in $fichiers) {
-    $resultats += Invoke-ScriptAnalyzer -Path $fichier.FullName -Settings $reglages
+    $resultats += Invoke-ScriptAnalyzer -Path $fichier.FullName -Settings $reglages -Severity $severitesBloquantes
 }
 
 $nbFichiers = @($fichiers).Count

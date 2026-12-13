@@ -48,6 +48,13 @@ Describe 'PSScriptAnalyzerSettings.psd1' {
     }
 }
 
+Describe 'PSScriptAnalyzerSettings.psd1 : sévérités' {
+    It 'conserve les erreurs d''analyse syntaxique (ParseError)' {
+        $donnees = Import-PowerShellDataFile -Path $script:Reglages
+        $donnees.Severity | Should -Contain 'ParseError'
+    }
+}
+
 Describe 'Détection des fichiers fautifs' -Skip:$script:SansAnalyseur {
     BeforeAll {
         Import-Module PSScriptAnalyzer -ErrorAction Stop
