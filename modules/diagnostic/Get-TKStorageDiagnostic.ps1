@@ -120,48 +120,6 @@ function Get-TKStoWatchedFolder {
 
 # --- Évaluations (sans accès au système) --------------------------------------
 
-function Get-TKStoSpaceCheck {
-    <# .SYNOPSIS Espace libre de chaque volume local. #>
-    [CmdletBinding()]
-    param(
-        [AllowEmptyCollection()]
-        [object[]] $Volumes = @()
-    )
-    $attention = Get-TKThreshold -Name 'DisqueLibreAttentionPct'
-    $critique = Get-TKThreshold -Name 'DisqueLibreCritiquePct'
-    $lignes = @()
-    foreach ($v in @($Volumes | Where-Object { [double] $_.Size -gt 0 })) {
-        $pct = [int] [math]::Floor(100 * [double] $v.FreeSpace / [double] $v.Size)
-        $niveau = 'OK'
-        if ($pct -lt $critique) { $niveau = 'Critique' } elseif ($pct -lt $attention) { $niveau = 'Attention' }
-        $lignes += [pscustomobject]@{
-            'Volume'     = [string] $v.DeviceID
-            'Nom'        = [string] $v.VolumeName
-            'Taille (Go)' = [string] [math]::Round([double] $v.Size / 1GB, 1)
-            'Libre (Go)' = [string] [math]::Round([double] $v.FreeSpace / 1GB, 1)
-            'Libre (%)'  = [string] $pct
-            'État'       = $niveau
-        }
-    }
-    if ($lignes.Count -eq 0) {
-        return New-TKCheck -Id 'stockage-espace' -Category 'Espace disque' -Name 'Espace libre des volumes' -Status NonVerifie `
-            -Finding 'Aucun volume local lisible.'
-    }
-    $resume = ($lignes | ForEach-Object { "$($_.Volume) $($_.'Libre (Go)') Go libres ($($_.'Libre (%)') %)" }) -join ', '
-    $statut = 'OK'
-    if (@($lignes | Where-Object { $_.'État' -eq 'Critique' }).Count -gt 0) { $statut = 'Critique' }
-    elseif (@($lignes | Where-Object { $_.'État' -eq 'Attention' }).Count -gt 0) { $statut = 'Attention' }
-    if ($statut -eq 'OK') {
-        return New-TKCheck -Id 'stockage-espace' -Category 'Espace disque' -Name 'Espace libre des volumes' -Status OK -Finding "$resume." -Data $lignes
-    }
-    return New-TKCheck -Id 'stockage-espace' -Category 'Espace disque' -Name 'Espace libre des volumes' -Status $statut `
-        -Finding "Espace libre faible : $((@($lignes | Where-Object { $_.'État' -ne 'OK' }) | ForEach-Object { "$($_.Volume) $($_.'Libre (Go)') Go libres ($($_.'Libre (%)') %)" }) -join ', ')." `
-        -Explanation "Un volume presque plein ralentit Windows, empêche les mises à jour de s'installer et peut faire échouer l'enregistrement de documents. Seuils : à surveiller sous $attention %, critique sous $critique % d'espace libre." `
-        -Advice @('Regarder la vérification « Dossiers volumineux » ci-dessous pour trouver ce qui prend de la place.',
-            'Avec l''utilisateur, vider la corbeille et trier le dossier Téléchargements.',
-            'Le nettoyage des fichiers temporaires sera proposé par un module de correction ; escalader en N2 si l''espace reste insuffisant (disque à agrandir).') -Data $lignes
-}
-
 function Get-TKStoHealthCheck {
     <# .SYNOPSIS Santé des disques physiques selon Windows. #>
     [CmdletBinding()]
@@ -309,7 +267,7 @@ function Get-TKStorageChecks {
     param()
     @(
         @{ Id = 'stockage-espace'; Category = 'Espace disque'; Name = 'Espace libre des volumes'; Script = {
-                Get-TKStoSpaceCheck -Volumes @(Get-TKStoVolume) }
+                Get-TKVolumeSpaceCheck -Id 'stockage-espace' -Volumes @(Get-TKStoVolume) }
         },
         @{ Id = 'stockage-dossiers-volumineux'; Category = 'Espace disque'; Name = 'Dossiers volumineux'; Script = {
                 Get-TKStoFolderCheck -Folders @(Get-TKStoWatchedFolder | ForEach-Object {

@@ -159,32 +159,6 @@ function Get-TKPerfPowerScheme {
 
 # --- Évaluations (sans accès au système) --------------------------------------
 
-function Get-TKPerfUptimeCheck {
-    <# .SYNOPSIS Temps depuis le dernier démarrage. #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [datetime] $LastBoot,
-
-        $FastStartup
-    )
-    $jours = [int] [math]::Floor(((Get-Date) - $LastBoot).TotalDays)
-    $seuil = Get-TKThreshold -Name 'UptimeAttentionJours'
-    $date = $LastBoot.ToString('dd/MM/yyyy HH:mm')
-    if ($jours -le $seuil) {
-        return New-TKCheck -Id 'performance-uptime' -Category 'Démarrage' -Name 'Temps depuis le démarrage' -Status OK `
-            -Finding "Dernier démarrage complet il y a $jours jour(s) (le $date)."
-    }
-    $conseils = @('Enregistrer le travail en cours, puis choisir « Redémarrer » (et non « Arrêter »).',
-        'Après le redémarrage, relancer ce diagnostic pour vérifier que le temps est remis à zéro.')
-    $explication = 'Un poste qui ne redémarre jamais accumule des mises à jour en attente et de la mémoire mal libérée : il ralentit et reste exposé à des failles déjà corrigées.'
-    if ($FastStartup) {
-        $explication += ' Le démarrage rapide est activé : « Arrêter » ne remet pas Windows à zéro, seul « Redémarrer » le fait.'
-    }
-    return New-TKCheck -Id 'performance-uptime' -Category 'Démarrage' -Name 'Temps depuis le démarrage' -Status Attention `
-        -Finding "Pas de démarrage complet depuis $jours jours (le $date)." -Explanation $explication -Advice $conseils
-}
-
 function Get-TKPerfFastStartupCheck {
     <# .SYNOPSIS Démarrage rapide (information, avec son effet trompeur sur l'uptime). #>
     [CmdletBinding()]
@@ -329,41 +303,6 @@ function Get-TKPerfStartupCheck {
             'Ne pas toucher à l''antivirus ni aux outils imposés par l''entreprise.') -Data $Items
 }
 
-function Get-TKPerfServiceCheck {
-    <#
-    .SYNOPSIS
-        Services automatiques arrêtés. Souvent normal : arrêt de lui-même (code 0), jamais
-        lancé depuis le démarrage (code 1077) ou démarrage différé. Un service non différé
-        arrêté sur un autre code est considéré comme en échec.
-    #>
-    [CmdletBinding()]
-    param(
-        [AllowEmptyCollection()]
-        [object[]] $Services = @()
-    )
-    if ($Services.Count -eq 0) {
-        return New-TKCheck -Id 'performance-services-arretes' -Category 'Services' -Name 'Services automatiques arrêtés' -Status OK `
-            -Finding 'Tous les services en démarrage automatique tournent.'
-    }
-    $donnees = @($Services | ForEach-Object {
-            [pscustomobject]@{ 'Service' = [string] $_.Name; 'Nom affiché' = [string] $_.DisplayName; 'État' = [string] $_.State; 'Code de sortie' = [string] $_.ExitCode; 'Différé' = [string] [bool] $_.DelayedAutoStart }
-        })
-    $echecs = @($Services | Where-Object { @(0, 1077) -notcontains [int] $_.ExitCode -and -not $_.DelayedAutoStart })
-    if ($echecs.Count -eq 0) {
-        return New-TKCheck -Id 'performance-services-arretes' -Category 'Services' -Name 'Services automatiques arrêtés' -Status Info `
-            -Finding "$($Services.Count) service(s) automatique(s) arrêté(s), sans signe d'échec." `
-            -Explanation 'Beaucoup de services se lancent au démarrage puis s''arrêtent d''eux-mêmes une fois leur travail fini (mises à jour, licences), ou démarrent en différé : c''est normal.' `
-            -Advice @('Aucune action nécessaire sauf si l''utilisateur signale un problème lié à l''un de ces services.') -Data $donnees
-    }
-    $noms = ($echecs | Select-Object -First 3 | ForEach-Object { [string] $_.DisplayName }) -join ', '
-    return New-TKCheck -Id 'performance-services-arretes' -Category 'Services' -Name 'Services automatiques arrêtés' -Status Attention `
-        -Finding "$($echecs.Count) service(s) automatique(s) arrêté(s) sur une erreur : $noms." `
-        -Explanation 'Un service censé démarrer seul s''est arrêté en signalant une erreur : la fonction qu''il assure (impression, sauvegarde, logiciel métier...) peut ne plus marcher.' `
-        -Advice @('Noter le nom du service et son code de sortie.',
-            'Chercher dans le journal Système l''erreur du « Service Control Manager » à la même heure.',
-            'Escalader en N2 si le service concerne un logiciel métier ou la sécurité (la relance d''un service sera proposée par un module de correction).') -Data $donnees
-}
-
 function Get-TKPerfPowerCheck {
     <# .SYNOPSIS Mode d'alimentation actif. #>
     [CmdletBinding()]
@@ -400,7 +339,7 @@ function Get-TKPerformanceChecks {
     param()
     @(
         @{ Id = 'performance-uptime'; Category = 'Démarrage'; Name = 'Temps depuis le démarrage'; Script = {
-                Get-TKPerfUptimeCheck -LastBoot ([datetime] (Get-TKPerfSystem).LastBootUpTime) -FastStartup (Get-TKPerfFastStartup) }
+                Get-TKUptimeCheck -Id 'performance-uptime' -LastBoot ([datetime] (Get-TKPerfSystem).LastBootUpTime) -FastStartup (Get-TKPerfFastStartup) }
         },
         @{ Id = 'performance-demarrage-rapide'; Category = 'Démarrage'; Name = 'Démarrage rapide'; Script = {
                 Get-TKPerfFastStartupCheck -Enabled (Get-TKPerfFastStartup) }
@@ -422,7 +361,7 @@ function Get-TKPerformanceChecks {
                 Get-TKPerfStartupCheck -Items @(Get-TKPerfStartupItems) }
         },
         @{ Id = 'performance-services-arretes'; Category = 'Services'; Name = 'Services automatiques arrêtés'; Script = {
-                Get-TKPerfServiceCheck -Services @(Get-TKPerfAutoServices) }
+                Get-TKAutoServiceCheck -Id 'performance-services-arretes' -Services @(Get-TKPerfAutoServices) }
         },
         @{ Id = 'performance-alimentation'; Category = 'Alimentation'; Name = 'Mode d''alimentation'; Script = {
                 $mode = Get-TKPerfPowerScheme

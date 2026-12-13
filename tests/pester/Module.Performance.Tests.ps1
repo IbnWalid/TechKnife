@@ -20,12 +20,12 @@ Describe 'En-tête' {
 
 Describe 'Temps depuis le démarrage et démarrage rapide' {
     It 'OK sous le seuil' {
-        (Get-TKPerfUptimeCheck -LastBoot (Get-Date).AddDays(-2) -FastStartup $false).Status | Should -Be 'OK'
+        (Get-TKUptimeCheck -Id 'performance-uptime' -LastBoot (Get-Date).AddDays(-2) -FastStartup $false).Status | Should -Be 'OK'
     }
 
     It 'Attention au-delà du seuil, et explique le démarrage rapide s''il est activé' {
         $jours = (Get-TKThreshold -Name 'UptimeAttentionJours') + 5
-        $c = Get-TKPerfUptimeCheck -LastBoot (Get-Date).AddDays(-$jours) -FastStartup $true
+        $c = Get-TKUptimeCheck -Id 'performance-uptime' -LastBoot (Get-Date).AddDays(-$jours) -FastStartup $true
         $c.Status | Should -Be 'Attention'
         $c.Finding | Should -Match "depuis $jours jours"
         $c.Explanation | Should -Match 'seul « Redémarrer »'
@@ -90,7 +90,7 @@ Describe 'Programmes au démarrage' {
 
 Describe 'Services automatiques arrêtés' {
     It 'aucun : OK' {
-        (Get-TKPerfServiceCheck -Services @()).Status | Should -Be 'OK'
+        (Get-TKAutoServiceCheck -Id 'performance-services-arretes' -Services @()).Status | Should -Be 'OK'
     }
 
     It 'arrêtés normalement (0, 1077, ou démarrage différé) : Info' {
@@ -99,12 +99,12 @@ Describe 'Services automatiques arrêtés' {
             [pscustomobject]@{ Name = 'sppsvc'; DisplayName = 'Protection logicielle'; State = 'Stopped'; ExitCode = 1077; DelayedAutoStart = $false },
             [pscustomobject]@{ Name = 'MapsBroker'; DisplayName = 'Cartes'; State = 'Stopped'; ExitCode = 50; DelayedAutoStart = $true }
         )
-        (Get-TKPerfServiceCheck -Services $s).Status | Should -Be 'Info'
+        (Get-TKAutoServiceCheck -Id 'performance-services-arretes' -Services $s).Status | Should -Be 'Info'
     }
 
     It 'service non différé arrêté sur une erreur : Attention, nommé dans le constat' {
         $s = @([pscustomobject]@{ Name = 'Spooler'; DisplayName = 'Spouleur d''impression'; State = 'Stopped'; ExitCode = 1067; DelayedAutoStart = $false })
-        $c = Get-TKPerfServiceCheck -Services $s
+        $c = Get-TKAutoServiceCheck -Id 'performance-services-arretes' -Services $s
         $c.Status | Should -Be 'Attention'
         $c.Finding | Should -Match 'Spouleur d''impression'
     }

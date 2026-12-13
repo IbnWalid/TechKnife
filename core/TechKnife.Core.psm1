@@ -10,6 +10,8 @@ $script:TKUtf8SansBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentL
 . (Join-Path $PSScriptRoot 'TechKnife.Checks.ps1')
 # Interface en ligne de commande et lanceur commun des diagnostics.
 . (Join-Path $PSScriptRoot 'TechKnife.Interface.ps1')
+# Évaluations partagées par plusieurs modules (espace disque, services, démarrage).
+. (Join-Path $PSScriptRoot 'TechKnife.Evaluations.ps1')
 
 function Test-TKIsWindows {
     <#
@@ -1564,5 +1566,8 @@ Export-ModuleMember -Function @(
     'Invoke-TKDiagnostic',
     'Get-TKPendingReboot',
     'Get-TKBitLockerState',
-    'Test-TKLaptop'
+    'Test-TKLaptop',
+    'Get-TKUptimeCheck',
+    'Get-TKAutoServiceCheck',
+    'Get-TKVolumeSpaceCheck'
 )

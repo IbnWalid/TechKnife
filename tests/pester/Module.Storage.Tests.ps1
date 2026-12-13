@@ -31,9 +31,9 @@ Describe 'Espace libre' {
     It 'OK, Attention puis Critique selon les seuils ; le constat ne cite que les volumes en cause' {
         $att = Get-TKThreshold -Name 'DisqueLibreAttentionPct'
         $crit = Get-TKThreshold -Name 'DisqueLibreCritiquePct'
-        (Get-TKStoSpaceCheck -Volumes @(Get-VolumeFactice -LibrePct 50)).Status | Should -Be 'OK'
-        (Get-TKStoSpaceCheck -Volumes @(Get-VolumeFactice -LibrePct ($att - 1))).Status | Should -Be 'Attention'
-        $c = Get-TKStoSpaceCheck -Volumes @((Get-VolumeFactice -LibrePct ($crit - 1)), (Get-VolumeFactice -Lettre 'D:' -LibrePct 80))
+        (Get-TKVolumeSpaceCheck -Id 'stockage-espace' -Volumes @(Get-VolumeFactice -LibrePct 50)).Status | Should -Be 'OK'
+        (Get-TKVolumeSpaceCheck -Id 'stockage-espace' -Volumes @(Get-VolumeFactice -LibrePct ($att - 1))).Status | Should -Be 'Attention'
+        $c = Get-TKVolumeSpaceCheck -Id 'stockage-espace' -Volumes @((Get-VolumeFactice -LibrePct ($crit - 1)), (Get-VolumeFactice -Lettre 'D:' -LibrePct 80))
         $c.Status | Should -Be 'Critique'
         $c.Finding | Should -Match 'C: '
         $c.Finding | Should -Not -Match 'D: '
@@ -41,7 +41,7 @@ Describe 'Espace libre' {
     }
 
     It 'aucun volume lisible : non vérifié' {
-        (Get-TKStoSpaceCheck -Volumes @()).Status | Should -Be 'NonVerifie'
+        (Get-TKVolumeSpaceCheck -Id 'stockage-espace' -Volumes @()).Status | Should -Be 'NonVerifie'
     }
 }
 
