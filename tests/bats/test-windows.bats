@@ -1,0 +1,72 @@
+#!/usr/bin/env bats
+# Tests de tools/test-windows.sh, sans Windows : prérequis absents et
+# protection de la suppression du dossier temporaire.
+
+setup() {
+  RACINE="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
+  SCRIPT="${RACINE}/tools/test-windows.sh"
+  TEMP_FACTICE="${BATS_TEST_TMPDIR}/Temp"
+  mkdir -p "$TEMP_FACTICE"
+  # Charge les fonctions sans lancer main (point d'entrée protégé).
+  # shellcheck source=../../tools/test-windows.sh
+  source "$SCRIPT"
+}
+
+@test "powershell.exe introuvable : message clair et code 2" {
+  # PATH réduit aux outils système : powershell.exe (sous /mnt/c) n'y est pas.
+  PATH="/usr/bin:/bin" run bash "$SCRIPT"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"powershell.exe ou wslpath introuvable"* ]]
+}
+
+@test "suppression : supprime un dossier techknife sous le TEMP" {
+  cible="${TEMP_FACTICE}/techknife-tests-abc123"
+  mkdir -p "$cible/sous"
+  run supprimer_copie "$cible" "$TEMP_FACTICE"
+  [ "$status" -eq 0 ]
+  [ ! -e "$cible" ]
+}
+
+@test "suppression : refuse un chemin vide" {
+  run supprimer_copie "" "$TEMP_FACTICE"
+  [ "$status" -ne 0 ]
+  [ -d "$TEMP_FACTICE" ]
+}
+
+@test "suppression : refuse un TEMP vide" {
+  cible="${TEMP_FACTICE}/techknife-tests-abc123"
+  mkdir -p "$cible"
+  run supprimer_copie "$cible" ""
+  [ "$status" -ne 0 ]
+  [ -d "$cible" ]
+}
+
+@test "suppression : refuse un dossier hors du TEMP" {
+  cible="${BATS_TEST_TMPDIR}/ailleurs/techknife-tests-abc123"
+  mkdir -p "$cible"
+  run supprimer_copie "$cible" "$TEMP_FACTICE"
+  [ "$status" -ne 0 ]
+  [ -d "$cible" ]
+}
+
+@test "suppression : refuse une remontée '..' hors du TEMP" {
+  cible="${BATS_TEST_TMPDIR}/ailleurs/techknife-tests-abc123"
+  mkdir -p "$cible"
+  run supprimer_copie "${TEMP_FACTICE}/../ailleurs/techknife-tests-abc123" "$TEMP_FACTICE"
+  [ "$status" -ne 0 ]
+  [ -d "$cible" ]
+}
+
+@test "suppression : refuse un dossier sans 'techknife' dans son nom" {
+  cible="${TEMP_FACTICE}/autre-dossier"
+  mkdir -p "$cible"
+  run supprimer_copie "$cible" "$TEMP_FACTICE"
+  [ "$status" -ne 0 ]
+  [ -d "$cible" ]
+}
+
+@test "suppression : refuse le TEMP lui-même" {
+  run supprimer_copie "$TEMP_FACTICE" "$TEMP_FACTICE"
+  [ "$status" -ne 0 ]
+  [ -d "$TEMP_FACTICE" ]
+}

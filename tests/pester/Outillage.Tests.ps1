@@ -12,6 +12,7 @@ BeforeAll {
     $script:Reglages = Join-Path $script:Racine 'PSScriptAnalyzerSettings.psd1'
     $script:Fixtures = Join-Path (Join-Path $script:Racine 'tests') 'fixtures'
     $script:ScriptLint = Join-Path (Join-Path $script:Racine 'tools') 'Invoke-Lint.ps1'
+    $script:ScriptTests = Join-Path (Join-Path $script:Racine 'tools') 'Invoke-Tests.ps1'
     # Même moteur que celui qui exécute les tests (pwsh 7 ou powershell.exe 5.1).
     $script:Moteur = (Get-Process -Id $PID).Path
 
@@ -99,5 +100,32 @@ Describe 'tools/Invoke-Lint.ps1' -Skip:$script:SansAnalyseur {
         Copy-Item -Path (Join-Path $script:Fixtures 'Fautif-Alias.ps1') -Destination $sousDossier
         Set-Content -Path (Join-Path $dossier 'Propre.ps1') -Value "Get-ChildItem -Path .`r`n"
         Invoke-LintEnfant -Chemin $dossier | Should -Be 0
+    }
+}
+
+Describe 'tools/Invoke-Tests.ps1' {
+    BeforeAll {
+        function Invoke-TestsEnfant {
+            param([string] $Fichier, [string] $Resultat)
+            $null = & $script:Moteur -NoProfile -ExecutionPolicy Bypass -File $script:ScriptTests -Path $Fichier -ResultPath $Resultat 2>&1
+            return $LASTEXITCODE
+        }
+    }
+
+    It 'retourne 0 et écrit le fichier de résultats quand les tests passent' {
+        $fichier = Join-Path $TestDrive 'Reussi.Tests.ps1'
+        Set-Content -Path $fichier -Value "Describe 'D' { It 'passe' { 1 | Should -Be 1 } }"
+        $resultat = Join-Path (Join-Path $TestDrive 'sortie') 'reussi.xml'
+        Invoke-TestsEnfant -Fichier $fichier -Resultat $resultat | Should -Be 0
+        $resultat | Should -Exist
+        ([xml](Get-Content -Path $resultat -Raw)).DocumentElement | Should -Not -BeNullOrEmpty
+    }
+
+    It 'retourne 1 quand un test échoue' {
+        $fichier = Join-Path $TestDrive 'Echoue.Tests.ps1'
+        Set-Content -Path $fichier -Value "Describe 'D' { It 'echoue' { 1 | Should -Be 2 } }"
+        $resultat = Join-Path $TestDrive 'echoue.xml'
+        Invoke-TestsEnfant -Fichier $fichier -Resultat $resultat | Should -Be 1
+        $resultat | Should -Exist
     }
 }

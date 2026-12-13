@@ -7,12 +7,16 @@
     Code retour : 0 si tout passe, 1 en cas d'échec, 2 si Pester 6 manque.
 .PARAMETER Path
     Dossier ou fichier de tests. Par défaut : tests/pester.
+.PARAMETER ResultPath
+    Fichier de résultats NUnit XML à écrire (ex. TestResults/pester.xml). Facultatif.
 .EXAMPLE
     pwsh -NoProfile -File tools/Invoke-Tests.ps1
 #>
 [CmdletBinding()]
 param(
-    [string] $Path
+    [string] $Path,
+
+    [string] $ResultPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,6 +41,15 @@ $configuration = New-PesterConfiguration
 $configuration.Run.Path = $Path
 $configuration.Run.PassThru = $true
 $configuration.Output.Verbosity = 'Detailed'
+if ($ResultPath) {
+    $dossierResultats = Split-Path -Parent $ResultPath
+    if ($dossierResultats -and -not (Test-Path -LiteralPath $dossierResultats)) {
+        $null = New-Item -ItemType Directory -Path $dossierResultats -Force
+    }
+    $configuration.TestResult.Enabled = $true
+    $configuration.TestResult.OutputFormat = 'NUnitXml'
+    $configuration.TestResult.OutputPath = $ResultPath
+}
 
 $resultat = Invoke-Pester -Configuration $configuration
 
