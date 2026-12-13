@@ -1,0 +1,189 @@
+﻿# Tests du socle TechKnife : détection de l'environnement (core/TechKnife.Core.psm1).
+
+BeforeDiscovery {
+    # Évalué à la découverte, car -Skip est lu avant les blocs BeforeAll :
+    # chmod n'a d'effet ni sous Windows ni pour root.
+    $script:SansChmod = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) -or
+        ([System.Environment]::UserName -eq 'root')
+}
+
+BeforeAll {
+    $script:Racine = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $script:CheminCore = Join-Path (Join-Path $script:Racine 'core') 'TechKnife.Core.psm1'
+    Import-Module -Name $script:CheminCore -Force
+    # Référence indépendante de la fonction testée : plateforme vue par .NET.
+    $script:SurWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
+}
+
+AfterAll {
+    Remove-Module -Name TechKnife.Core -ErrorAction SilentlyContinue
+}
+
+Describe 'TechKnife.Core' {
+    It 'déclare la version 0.1.0' {
+        InModuleScope TechKnife.Core { $script:TKVersion } | Should -Be '0.1.0'
+    }
+}
+
+Describe 'Test-TKIsWindows' {
+    It 'renvoie un booléen' {
+        Test-TKIsWindows | Should -BeOfType [bool]
+    }
+
+    It 'renvoie $true sous Windows (5.1 Desktop ou 7) et $false ailleurs' {
+        Test-TKIsWindows | Should -Be $script:SurWindows
+    }
+}
+
+Describe 'Test-TKAdmin' {
+    It 'renvoie un booléen sans erreur' {
+        { Test-TKAdmin -ErrorAction Stop } | Should -Not -Throw
+        Test-TKAdmin | Should -BeOfType [bool]
+    }
+
+    It 'renvoie $false hors Windows, sans erreur' {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $false }
+        { Test-TKAdmin -ErrorAction Stop } | Should -Not -Throw
+        Test-TKAdmin | Should -BeFalse
+    }
+
+    It 'renvoie $false hors Windows sur la machine réelle' -Skip:([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        Test-TKAdmin | Should -BeFalse
+    }
+}
+
+Describe 'Initialize-TKEnvironment' {
+    BeforeEach {
+        # TEMP factice : le repli ne doit jamais écrire dans le vrai TEMP pendant les tests.
+        $script:EnvSauve = @{ TEMP = $env:TEMP; TMP = $env:TMP; TMPDIR = $env:TMPDIR }
+        $script:TempFactice = Join-Path $TestDrive ('temp-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $null = New-Item -ItemType Directory -Path $script:TempFactice
+        $env:TEMP = $script:TempFactice
+        $env:TMP = $script:TempFactice
+        $env:TMPDIR = $script:TempFactice
+        $script:RepliAttendu = Join-Path $script:TempFactice 'TechKnife'
+    }
+
+    AfterEach {
+        $env:TEMP = $script:EnvSauve.TEMP
+        $env:TMP = $script:EnvSauve.TMP
+        $env:TMPDIR = $script:EnvSauve.TMPDIR
+    }
+
+    Context 'dossier inscriptible' {
+        It 'crée logs/ et reports/ sous Root et ne se replie pas' {
+            $racine = Join-Path $TestDrive 'Normal'
+            $null = New-Item -ItemType Directory -Path $racine
+            $resultat = Initialize-TKEnvironment -Root $racine
+            $resultat.Root | Should -Be $racine
+            $resultat.LogDir | Should -Be (Join-Path $racine 'logs')
+            $resultat.ReportDir | Should -Be (Join-Path $racine 'reports')
+            $resultat.LogDir | Should -Exist
+            $resultat.ReportDir | Should -Exist
+            $resultat.IsFallback | Should -BeFalse
+        }
+
+        It 'réutilise logs/ et reports/ existants' {
+            $racine = Join-Path $TestDrive 'Existant'
+            $null = New-Item -ItemType Directory -Path (Join-Path $racine 'logs') -Force
+            $null = New-Item -ItemType Directory -Path (Join-Path $racine 'reports') -Force
+            { Initialize-TKEnvironment -Root $racine -ErrorAction Stop } | Should -Not -Throw
+        }
+
+        It 'ne laisse aucun fichier de test d''écriture' {
+            $racine = Join-Path $TestDrive 'Propre'
+            $null = New-Item -ItemType Directory -Path $racine
+            $resultat = Initialize-TKEnvironment -Root $racine
+            @(Get-ChildItem -LiteralPath $resultat.LogDir -Force).Count | Should -Be 0
+            @(Get-ChildItem -LiteralPath $resultat.ReportDir -Force).Count | Should -Be 0
+            @(Get-ChildItem -LiteralPath $racine -Force -File).Count | Should -Be 0
+        }
+
+        It 'accepte un chemin avec espaces, accents et parenthèses' {
+            $racine = Join-Path $TestDrive 'Clé USB (E) TechKnife v1'
+            $null = New-Item -ItemType Directory -Path $racine
+            $resultat = Initialize-TKEnvironment -Root $racine
+            $resultat.Root | Should -Be $racine
+            $resultat.LogDir | Should -Exist
+            $resultat.IsFallback | Should -BeFalse
+        }
+    }
+
+    Context 'dossier en lecture seule (clé USB verrouillée)' {
+        # Simulation par le vrai système de fichiers, sans mock (un mock de New-Item ou
+        # Set-Content sous Pester 6 ne laisse pas passer les appels non filtrés) :
+        # - un Root situé « sous un fichier » ne peut être créé sur aucun système ;
+        # - sous Linux, chmod 555 rend un dossier réellement non inscriptible.
+        It 'se replie dans TEMP\TechKnife si les dossiers ne peuvent pas être créés' {
+            $fichier = Join-Path $TestDrive 'pas-un-dossier.txt'
+            Set-Content -Path $fichier -Value 'occupé'
+            $racine = Join-Path $fichier 'TechKnife'
+
+            $resultat = Initialize-TKEnvironment -Root $racine -WarningVariable avertissements -WarningAction SilentlyContinue
+            $resultat.IsFallback | Should -BeTrue
+            $resultat.Root | Should -Be $script:RepliAttendu
+            $resultat.LogDir | Should -Be (Join-Path $script:RepliAttendu 'logs')
+            $resultat.LogDir | Should -Exist
+            $resultat.ReportDir | Should -Exist
+            ($avertissements -join ' ') | Should -BeLike "*$script:RepliAttendu*"
+        }
+
+        It 'se replie sur un vrai dossier en lecture seule (Linux, hors root)' -Skip:$script:SansChmod {
+            $racine = Join-Path $TestDrive 'Verrou-Reel'
+            $null = New-Item -ItemType Directory -Path $racine
+            & chmod 555 $racine
+            try {
+                $resultat = Initialize-TKEnvironment -Root $racine -WarningAction SilentlyContinue
+                $resultat.IsFallback | Should -BeTrue
+                $resultat.Root | Should -Be $script:RepliAttendu
+            }
+            finally {
+                & chmod 755 $racine
+            }
+        }
+
+        It 'se replie si logs/ et reports/ existent mais refusent l''écriture (Linux, hors root)' -Skip:$script:SansChmod {
+            $racine = Join-Path $TestDrive 'Verrou-Ecriture'
+            $logs = Join-Path $racine 'logs'
+            $reports = Join-Path $racine 'reports'
+            $null = New-Item -ItemType Directory -Path $logs -Force
+            $null = New-Item -ItemType Directory -Path $reports -Force
+            & chmod 555 $logs $reports
+            try {
+                $resultat = Initialize-TKEnvironment -Root $racine -WarningAction SilentlyContinue
+                $resultat.IsFallback | Should -BeTrue
+                @(Get-ChildItem -LiteralPath $logs -Force).Count | Should -Be 0
+                @(Get-ChildItem -LiteralPath $resultat.LogDir -Force).Count | Should -Be 0
+            }
+            finally {
+                & chmod 755 $logs $reports
+            }
+        }
+
+        It 'lève une erreur claire si le repli est aussi impossible' {
+            $fichier = Join-Path $TestDrive 'bloque.txt'
+            Set-Content -Path $fichier -Value 'occupé'
+            $env:TEMP = $fichier
+            $env:TMP = $fichier
+            $env:TMPDIR = $fichier
+            { Initialize-TKEnvironment -Root (Join-Path $fichier 'TechKnife') -WarningAction SilentlyContinue } |
+                Should -Throw '*inscriptible*'
+        }
+    }
+
+    Context 'SessionId' {
+        It 'est compatible FAT32 (horodatage + aléa court, sans caractère interdit)' {
+            $racine = Join-Path $TestDrive 'Session'
+            $resultat = Initialize-TKEnvironment -Root $racine
+            $resultat.SessionId | Should -Match '^\d{8}-\d{6}-[0-9a-f]{6}$'
+            $resultat.SessionId.IndexOfAny([char[]]':*?"<>|\/ ') | Should -Be -1
+        }
+
+        It 'diffère d''une session à l''autre' {
+            $racine = Join-Path $TestDrive 'Sessions'
+            $premier = (Initialize-TKEnvironment -Root $racine).SessionId
+            $second = (Initialize-TKEnvironment -Root $racine).SessionId
+            $premier | Should -Not -Be $second
+        }
+    }
+}
