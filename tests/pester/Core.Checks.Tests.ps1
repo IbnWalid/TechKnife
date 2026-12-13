@@ -87,6 +87,16 @@ Describe 'Invoke-TKChecks' {
         $r[0].Status | Should -Be 'NonVerifie'
     }
 
+    It 'transmet Arguments à la vérification (sans fermeture lexicale)' {
+        $r = @(Invoke-TKChecks -NoProgress -Checks @(
+                @{ Id = 'arg'; Category = 'c'; Name = 'Arg'; Arguments = @('valeur', 3); Script = {
+                        param($Texte, $Nombre)
+                        New-TKCheck -Id 'arg' -Category 'c' -Name 'Arg' -Status OK -Finding ($Texte + $Nombre)
+                    }
+                }))
+        $r[0].Finding | Should -Be 'valeur3'
+    }
+
     It 'accepte plusieurs vérifications renvoyées par un même bloc' {
         $r = @(Invoke-TKChecks -NoProgress -Checks @({
                     New-TKCheck -Id 'c1' -Category 'c' -Name 'n' -Status OK -Finding 'f'
