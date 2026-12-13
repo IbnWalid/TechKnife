@@ -1,5 +1,12 @@
 ﻿# Tests du socle TechKnife : détection de l'environnement (core/TechKnife.Core.psm1).
 
+BeforeDiscovery {
+    # Évalué à la découverte, car -Skip est lu avant les blocs BeforeAll :
+    # chmod n'a d'effet ni sous Windows ni pour root.
+    $script:SansChmod = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) -or
+        ([System.Environment]::UserName -eq 'root')
+}
+
 BeforeAll {
     $script:Racine = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $script:CheminCore = Join-Path (Join-Path $script:Racine 'core') 'TechKnife.Core.psm1'
@@ -107,11 +114,6 @@ Describe 'Initialize-TKEnvironment' {
         # Set-Content sous Pester 6 ne laisse pas passer les appels non filtrés) :
         # - un Root situé « sous un fichier » ne peut être créé sur aucun système ;
         # - sous Linux, chmod 555 rend un dossier réellement non inscriptible.
-        BeforeAll {
-            $script:SansChmod = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) -or
-                ([System.Environment]::UserName -eq 'root')
-        }
-
         It 'se replie dans TEMP\TechKnife si les dossiers ne peuvent pas être créés' {
             $fichier = Join-Path $TestDrive 'pas-un-dossier.txt'
             Set-Content -Path $fichier -Value 'occupé'
