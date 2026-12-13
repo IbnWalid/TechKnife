@@ -592,10 +592,13 @@ tk_diagnostic_end() {
     printf '  %s : %s\n' "$titre" "$(tk_check_summary "$fichier")"
     return 0
   fi
-  printf '\n  Bilan : %s\n' "$(tk_check_summary "$fichier")"
+  # Lancé par le launcher (TK_LAUNCHER=1) : c'est lui qui affiche le récapitulatif.
+  local seul=1
+  [[ "${TK_LAUNCHER:-0}" == "1" ]] && seul=0
+  [[ $seul -eq 1 ]] && printf '\n  Bilan : %s\n' "$(tk_check_summary "$fichier")"
   if [[ "$format" == "txt" ]] && rapport="$(tk_check_report "$titre" "$fichier")"; then
     printf '%s\n' "$rapport" > "${fichier%.tsv}.rapport"
-    printf '  Rapport : %s\n' "$rapport"
+    [[ $seul -eq 1 ]] && printf '  Rapport : %s\n' "$rapport"
   fi
   return 0
 }

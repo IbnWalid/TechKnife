@@ -344,7 +344,8 @@ function Invoke-TKDiagnostic {
         else {
             Write-TKCheckText -Text ''
             Write-TKCheckText -Text ('  ' + $Title) -Color 'Cyan'
-            Show-TKCheckResults -Checks $resultats
+            # Lancé par le launcher : c'est lui qui affiche le récapitulatif (et D / R).
+            Show-TKCheckResults -Checks $resultats -NoSummary:($env:TK_LAUNCHER -eq '1')
         }
         $rapports = @()
         if ($Report -ne 'None') {

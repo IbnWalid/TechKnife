@@ -5,7 +5,8 @@
 # Chaque module tourne dans un sous-processus bash : un module qui plante ne fait
 # jamais tomber le launcher. Variables transmises au module : TK_SESSION_ID,
 # TK_ROOT, TK_MODULE, TK_MODULE_ID, TK_DRY_RUN (1 si la simulation est active) et
-# TK_QUICKSCAN (1 pendant le bilan rapide).
+# TK_QUICKSCAN (1 pendant le bilan rapide) et TK_LAUNCHER (1 : le launcher affiche
+# lui-même le récapitulatif du module).
 # Aucune couleur si la sortie n'est pas un terminal ou si NO_COLOR est défini.
 # Codes retour : 0 OK, 1 erreur, 2 annulé ou prérequis manquant ; avec --module,
 # le code retour du module.
@@ -102,7 +103,7 @@ tk_run_module() {
   tk_log INFO "Lancement du module « ${nom} »${mode}."
   local code=0
   TK_SESSION_ID="$TK_SESSION_ID" TK_ROOT="$racine" TK_MODULE="$nom" TK_MODULE_ID="$id" \
-    TK_DRY_RUN="$simulation" TK_QUICKSCAN="$bilan" "${commande[@]}" || code=$?
+    TK_DRY_RUN="$simulation" TK_QUICKSCAN="$bilan" TK_LAUNCHER=1 "${commande[@]}" || code=$?
   if [[ $code -eq 0 ]]; then
     tk_log SUCCESS "Module « ${nom} » terminé : code retour ${code}."
   elif [[ $code -eq 2 ]]; then
