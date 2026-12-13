@@ -475,6 +475,148 @@ function Export-TKIntervention {
     return (Get-Item -LiteralPath $sortie)
 }
 
+function Get-TKModuleInfo {
+    <#
+    .SYNOPSIS
+        Lit l'en-tête .TOOLKIT d'un module TechKnife (.ps1 ou .sh).
+    .DESCRIPTION
+        L'en-tête est un bloc de lignes « # Clé: valeur » entre « # .TOOLKIT » et
+        « # .ENDTOOLKIT », dans les 30 premières lignes, hors bloc de commentaire multiligne.
+        Name, Category et Platform sont obligatoires. Level vaut N1 ou N2 (N2 par défaut),
+        Platform vaut Windows, Linux ou All. RequiresAdmin et ModifiesSystem valent
+        true ou false ; par prudence, un ModifiesSystem absent est considéré comme vrai.
+        En cas d'en-tête absent, incomplet ou invalide, ou de fichier illisible, la
+        fonction renvoie $null et écrit un avertissement dans le journal.
+    .PARAMETER Path
+        Chemin du fichier de module.
+    .OUTPUTS
+        Objet TechKnife.ModuleInfo : Id, Name, Category, Level, Platform, RequiresAdmin,
+        ModifiesSystem, Description, Path, Type (PowerShell ou Bash).
+    .EXAMPLE
+        Get-TKModuleInfo -Path .\modules\diagnostic\Get-TKSystemInfo.ps1
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Path
+    )
+
+    $rejeter = {
+        param([string] $Raison)
+        Write-TKLog -Level Warning -NoConsole -Message "Module ignoré ($Path) : $Raison"
+    }
+
+    try {
+        $lignes = @(Get-Content -LiteralPath $Path -TotalCount 30 -Encoding UTF8 -ErrorAction Stop)
+    }
+    catch {
+        & $rejeter "fichier illisible ($($_.Exception.Message))"
+        return $null
+    }
+
+    $champs = @{}
+    $dansBloc = $false
+    $debut = $false
+    $fin = $false
+    foreach ($brute in $lignes) {
+        $ligne = ([string] $brute).Trim()
+        if ($dansBloc) {
+            if ($ligne.Contains('#>')) {
+                $dansBloc = $false
+            }
+            continue
+        }
+        if ($ligne.StartsWith('<#')) {
+            if (-not $ligne.Substring(2).Contains('#>')) {
+                $dansBloc = $true
+            }
+            continue
+        }
+        if (-not $debut) {
+            if ($ligne -match '^#\s*\.TOOLKIT\s*$') {
+                $debut = $true
+            }
+            continue
+        }
+        if ($ligne -match '^#\s*\.ENDTOOLKIT\s*$') {
+            $fin = $true
+            break
+        }
+        if ($ligne -match '^#\s*([A-Za-z]+)\s*:\s*(.*)$') {
+            $champs[$Matches[1]] = $Matches[2].Trim()
+        }
+    }
+
+    if (-not ($debut -and $fin)) {
+        & $rejeter 'en-tête .TOOLKIT absent des 30 premières lignes'
+        return $null
+    }
+    foreach ($obligatoire in @('Name', 'Category', 'Platform')) {
+        if (-not $champs[$obligatoire]) {
+            & $rejeter "champ obligatoire manquant : $obligatoire"
+            return $null
+        }
+    }
+
+    $niveau = 'N2'
+    if ($champs['Level']) {
+        $niveau = $champs['Level'].ToUpperInvariant()
+    }
+    if (@('N1', 'N2') -notcontains $niveau) {
+        & $rejeter "Level invalide : $($champs['Level']) (attendu N1 ou N2)"
+        return $null
+    }
+
+    $plateforme = $null
+    foreach ($valide in @('Windows', 'Linux', 'All')) {
+        if ($champs['Platform'] -eq $valide) {
+            $plateforme = $valide
+        }
+    }
+    if (-not $plateforme) {
+        & $rejeter "Platform invalide : $($champs['Platform']) (attendu Windows, Linux ou All)"
+        return $null
+    }
+
+    $booleens = @{ RequiresAdmin = $false; ModifiesSystem = $true }
+    foreach ($cle in @('RequiresAdmin', 'ModifiesSystem')) {
+        $valeur = $champs[$cle]
+        if (-not $valeur) {
+            continue
+        }
+        if ($valeur -eq 'true') {
+            $booleens[$cle] = $true
+        }
+        elseif ($valeur -eq 'false') {
+            $booleens[$cle] = $false
+        }
+        else {
+            & $rejeter "$cle invalide : $valeur (attendu true ou false)"
+            return $null
+        }
+    }
+
+    $type = 'PowerShell'
+    if ([System.IO.Path]::GetExtension($Path) -eq '.sh') {
+        $type = 'Bash'
+    }
+
+    return [pscustomobject]@{
+        PSTypeName     = 'TechKnife.ModuleInfo'
+        Id             = [System.IO.Path]::GetFileNameWithoutExtension($Path)
+        Name           = $champs['Name']
+        Category       = $champs['Category']
+        Level          = $niveau
+        Platform       = $plateforme
+        RequiresAdmin  = [bool] $booleens['RequiresAdmin']
+        ModifiesSystem = [bool] $booleens['ModifiesSystem']
+        Description    = [string] $champs['Description']
+        Path           = $Path
+        Type           = $type
+    }
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -482,5 +624,6 @@ Export-ModuleMember -Function @(
     'Write-TKConsole',
     'Write-TKLog',
     'Write-TKIntervention',
-    'Export-TKIntervention'
+    'Export-TKIntervention',
+    'Get-TKModuleInfo'
 )
