@@ -31,13 +31,58 @@ function Test-TKIsWindows {
     return [bool] $variable
 }
 
+function Get-TKUnixUid {
+    <#
+    .SYNOPSIS
+        UID de l'utilisateur courant hors Windows (id -u), ou $null s'il est illisible.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param()
+
+    try {
+        $sortie = & id -u 2>$null
+        if ($sortie -match '^\d+$') {
+            return [int] $sortie
+        }
+    }
+    catch {
+        Write-Verbose -Message "UID illisible : $($_.Exception.Message)"
+    }
+    return $null
+}
+
+function Get-TKUnixOwner {
+    <#
+    .SYNOPSIS
+        UID du propriétaire d'un fichier hors Windows (stat -c %u), ou $null.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Path
+    )
+
+    try {
+        $sortie = & stat -c '%u' -- $Path 2>$null
+        if ($sortie -match '^\d+$') {
+            return [int] $sortie
+        }
+    }
+    catch {
+        Write-Verbose -Message "Propriétaire illisible : $($_.Exception.Message)"
+    }
+    return $null
+}
+
 function Test-TKAdmin {
     <#
     .SYNOPSIS
-        Indique si la session PowerShell a les droits administrateur Windows.
+        Indique si la session a les droits administrateur (Windows) ou root (UID 0, Linux).
     .DESCRIPTION
-        Lecture seule : ne demande jamais d'élévation. Hors Windows, ou si le rôle
-        ne peut pas être lu, renvoie $false sans erreur.
+        Lecture seule : ne demande jamais d'élévation. Si le rôle ou l'UID ne peut pas
+        être lu, renvoie $false sans erreur.
     .OUTPUTS
         System.Boolean
     .EXAMPLE
@@ -48,7 +93,8 @@ function Test-TKAdmin {
     param()
 
     if (-not (Test-TKIsWindows)) {
-        return $false
+        $uid = Get-TKUnixUid
+        return ($null -ne $uid -and $uid -eq 0)
     }
     $estAdmin = $false
     try {
@@ -70,8 +116,9 @@ function Initialize-TKEnvironment {
         Crée logs/ et reports/ sous le dossier de TechKnife si besoin, puis vérifie
         qu'on peut y écrire (fichier sonde aussitôt supprimé).
         Si le dossier n'est pas inscriptible (clé USB verrouillée en écriture), se replie
-        dans un sous-dossier TechKnife du dossier temporaire : TEMP sous Windows,
-        ${TMPDIR:-/tmp} sous Linux. Le repli est signalé par un avertissement.
+        dans le dossier temporaire : TEMP\TechKnife sous Windows ; sous Linux, dossier
+        privé ${TMPDIR:-/tmp}/TechKnife-<uid> (droits 700, propriétaire vérifié, lien
+        symbolique refusé, DEC-014). Le repli est signalé par un avertissement.
     .PARAMETER Root
         Dossier de TechKnife (racine de la clé USB ou du dossier copié).
     .PARAMETER SessionId
@@ -135,7 +182,33 @@ function Initialize-TKEnvironment {
         if (-not $baseTemp) {
             $baseTemp = [System.IO.Path]::GetTempPath()
         }
-        $repli = Join-Path $baseTemp 'TechKnife'
+        if (Test-TKIsWindows) {
+            # TEMP est déjà propre à chaque utilisateur sous Windows.
+            $repli = Join-Path $baseTemp 'TechKnife'
+        }
+        else {
+            # /tmp est partagé sous Linux : repli privé par utilisateur (DEC-014).
+            $uid = Get-TKUnixUid
+            $nomUid = 'inconnu'
+            if ($null -ne $uid) {
+                $nomUid = [string] $uid
+            }
+            $repli = Join-Path $baseTemp ('TechKnife-' + $nomUid)
+            $element = Get-Item -LiteralPath $repli -Force -ErrorAction SilentlyContinue
+            if ($element -and ($element.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                throw "Repli refusé : $repli est un lien symbolique."
+            }
+            if (-not $element) {
+                & mkdir -m 700 -- $repli 2>$null
+            }
+            if (Test-Path -LiteralPath $repli -PathType Container) {
+                $proprietaire = Get-TKUnixOwner -Path $repli
+                if ($null -eq $proprietaire -or $proprietaire -ne $uid) {
+                    throw "Repli refusé : $repli appartient à un autre utilisateur."
+                }
+                & chmod 700 -- $repli 2>$null
+            }
+        }
         if (-not (& $preparer $repli)) {
             throw "Aucun dossier inscriptible : ni $racine ni le repli $repli."
         }

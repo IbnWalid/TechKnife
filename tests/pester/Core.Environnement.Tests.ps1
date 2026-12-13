@@ -3,6 +3,7 @@
 BeforeDiscovery {
     # Évalué à la découverte, car -Skip est lu avant les blocs BeforeAll :
     # chmod n'a d'effet ni sous Windows ni pour root.
+    $script:SurWindowsDecouverte = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
     $script:SansChmod = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) -or
         ([System.Environment]::UserName -eq 'root')
 }
@@ -47,14 +48,27 @@ Describe 'Test-TKAdmin' {
         Test-TKAdmin | Should -BeOfType [bool]
     }
 
-    It 'renvoie $false hors Windows, sans erreur' {
+    It 'hors Windows : renvoie $true pour root (UID 0)' {
         Mock -ModuleName TechKnife.Core Test-TKIsWindows { $false }
+        Mock -ModuleName TechKnife.Core Get-TKUnixUid { 0 }
+        Test-TKAdmin | Should -BeTrue
+    }
+
+    It 'hors Windows : renvoie $false pour un autre utilisateur' {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $false }
+        Mock -ModuleName TechKnife.Core Get-TKUnixUid { 1000 }
+        Test-TKAdmin | Should -BeFalse
+    }
+
+    It 'hors Windows : renvoie $false sans erreur si l''UID est illisible' {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $false }
+        Mock -ModuleName TechKnife.Core Get-TKUnixUid { $null }
         { Test-TKAdmin -ErrorAction Stop } | Should -Not -Throw
         Test-TKAdmin | Should -BeFalse
     }
 
-    It 'renvoie $false hors Windows sur la machine réelle' -Skip:([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
-        Test-TKAdmin | Should -BeFalse
+    It 'hors Windows sur la machine réelle : suit l''UID courant' -Skip:([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        Test-TKAdmin | Should -Be ((& id -u) -eq '0')
     }
 }
 
@@ -67,7 +81,12 @@ Describe 'Initialize-TKEnvironment' {
         $env:TEMP = $script:TempFactice
         $env:TMP = $script:TempFactice
         $env:TMPDIR = $script:TempFactice
-        $script:RepliAttendu = Join-Path $script:TempFactice 'TechKnife'
+        # Sous Linux, repli privé par utilisateur (DEC-014) : TechKnife-<uid>.
+        $nomRepli = 'TechKnife'
+        if (-not $script:SurWindows) {
+            $nomRepli = 'TechKnife-' + (& id -u)
+        }
+        $script:RepliAttendu = Join-Path $script:TempFactice $nomRepli
     }
 
     AfterEach {
@@ -164,6 +183,33 @@ Describe 'Initialize-TKEnvironment' {
             finally {
                 & chmod 755 $logs $reports
             }
+        }
+
+        It 'Linux : le repli est privé (droits 700)' -Skip:$script:SurWindowsDecouverte {
+            $fichier = Join-Path $TestDrive 'occupe-700.txt'
+            Set-Content -Path $fichier -Value 'occupé'
+            $resultat = Initialize-TKEnvironment -Root (Join-Path $fichier 'TechKnife') -WarningAction SilentlyContinue
+            $resultat.Root | Should -Be $script:RepliAttendu
+            (& stat -c '%a' $script:RepliAttendu) | Should -Be '700'
+        }
+
+        It 'Linux : refuse un repli remplacé par un lien symbolique' -Skip:$script:SurWindowsDecouverte {
+            $fichier = Join-Path $TestDrive 'occupe-lien.txt'
+            Set-Content -Path $fichier -Value 'occupé'
+            $ailleurs = Join-Path $TestDrive ('ailleurs-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+            $null = New-Item -ItemType Directory -Path $ailleurs
+            & ln -s $ailleurs $script:RepliAttendu
+            { Initialize-TKEnvironment -Root (Join-Path $fichier 'TechKnife') -WarningAction SilentlyContinue } |
+                Should -Throw '*lien symbolique*'
+            @(Get-ChildItem -LiteralPath $ailleurs -Force).Count | Should -Be 0
+        }
+
+        It 'Linux : refuse un repli qui appartient à un autre utilisateur' -Skip:$script:SurWindowsDecouverte {
+            Mock -ModuleName TechKnife.Core Get-TKUnixOwner { 4242 }
+            $fichier = Join-Path $TestDrive 'occupe-proprio.txt'
+            Set-Content -Path $fichier -Value 'occupé'
+            { Initialize-TKEnvironment -Root (Join-Path $fichier 'TechKnife') -WarningAction SilentlyContinue } |
+                Should -Throw '*autre utilisateur*'
         }
 
         It 'lève une erreur claire si le repli est aussi impossible' {
