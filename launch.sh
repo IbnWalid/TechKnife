@@ -172,8 +172,9 @@ tk_menu() {
         return 0
         ;;
       *)
-        if [[ "$choix" =~ ^[0-9]+$ ]] && ((choix >= 1 && choix <= ${#TK_MODULES[@]})); then
-          index=$((choix - 1))
+        # 10# : base 10 imposée (« 010 » ne doit pas être lu en octal).
+        if [[ "$choix" =~ ^[0-9]{1,6}$ ]] && ((10#$choix >= 1 && 10#$choix <= ${#TK_MODULES[@]})); then
+          index=$((10#$choix - 1))
           tk_run_module "${TK_MODULES[$index]}" "$racine" "$simulation" || true
           printf 'Entrée pour revenir au menu '
           IFS= read -r _ || true

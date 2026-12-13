@@ -113,3 +113,25 @@ MODULE
   [[ "$output" == *"code retour 1"* ]]
   [[ "$output" == *"MODULE-OK ARGS=--dry-run"* ]]
 }
+
+@test "menu : un numéro avec un zéro devant est lu en base 10" {
+  # shellcheck source=../../launch.sh
+  source "$LAUNCH"
+  # shellcheck disable=SC2317 # remplace la détection du terminal ; appelée par le menu
+  _tk_is_interactive() { return 0; }
+  tk_init_env "$RACINE_TK" 2>/dev/null
+  tk_load_modules "$RACINE_TK"
+  run tk_menu "$RACINE_TK" 0 <<< $'03\n\n08\nQ\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"MODULE-OK"* ]]
+  [[ "$output" == *"Choix inconnu : 08"* ]]
+}
+
+@test "un module sans Description se lance quand même" {
+  printf '%s\n' '#!/usr/bin/env bash' '# .TOOLKIT' '# Name: Sans description' '# Category: Tests' \
+    '# Level: N1' '# Platform: Linux' '# RequiresAdmin: false' '# ModifiesSystem: false' '# .ENDTOOLKIT' \
+    'echo SANS-DESCRIPTION' > "${RACINE_TK}/modules/tests/sans-description.sh"
+  run bash "$LAUNCH" --root "$RACINE_TK" --module sans-description
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SANS-DESCRIPTION"* ]]
+}
