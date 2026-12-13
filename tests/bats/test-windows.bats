@@ -70,3 +70,25 @@ setup() {
   [ "$status" -ne 0 ]
   [ -d "$TEMP_FACTICE" ]
 }
+
+@test "moteurs : powershell.exe seul quand pwsh.exe est absent" {
+  local bin="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nexit 0\n' > "${bin}/powershell.exe"
+  chmod +x "${bin}/powershell.exe"
+  PATH="$bin" run moteurs_windows
+  [ "$status" -eq 0 ]
+  [ "$output" = "powershell.exe" ]
+}
+
+@test "moteurs : pwsh.exe ajouté quand il est présent" {
+  local bin="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nexit 0\n' > "${bin}/powershell.exe"
+  printf '#!/bin/sh\nexit 0\n' > "${bin}/pwsh.exe"
+  chmod +x "${bin}/powershell.exe" "${bin}/pwsh.exe"
+  PATH="$bin" run moteurs_windows
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "powershell.exe" ]
+  [ "${lines[1]}" = "pwsh.exe" ]
+}

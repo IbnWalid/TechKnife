@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Lance les tests Pester sous Windows PowerShell 5.1 depuis WSL.
+# Lance les tests Pester sous Windows PowerShell 5.1 depuis WSL, puis sous
+# PowerShell 7 (pwsh.exe) s'il est installé côté Windows.
 # Copie le dépôt (sans .git) dans un dossier temporaire Windows, exécute
-# tools/Invoke-Tests.ps1 avec powershell.exe, puis supprime la copie.
-# Code retour : celui d'Invoke-Tests.ps1, ou 2 si un prérequis manque.
+# tools/Invoke-Tests.ps1 avec chaque moteur, puis supprime la copie.
+# Code retour : 1 si un moteur échoue, sinon 0 ; 2 si un prérequis manque.
 
 RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COPIE=""
@@ -44,11 +45,22 @@ verifier_interop() {
   fi
 }
 
+# moteurs_windows : moteurs PowerShell Windows à tester, un par ligne
+# (powershell.exe toujours, pwsh.exe s'il est présent).
+moteurs_windows() {
+  printf 'powershell.exe\n'
+  if command -v pwsh.exe >/dev/null 2>&1; then
+    printf 'pwsh.exe\n'
+  fi
+}
+
+# verifier_pester [moteur] : Pester 6 ou plus disponible pour ce moteur.
 verifier_pester() {
-  if ! powershell.exe -NoProfile -NonInteractive -Command \
+  local moteur="${1:-powershell.exe}"
+  if ! "$moteur" -NoProfile -NonInteractive -Command \
     "if (Get-Module -ListAvailable -Name Pester | Where-Object { \$_.Version -ge [version]'6.0' }) { exit 0 } else { exit 3 }" \
     >/dev/null 2>&1; then
-    echo "Pester 6 ou plus est introuvable dans Windows PowerShell 5.1." >&2
+    echo "Pester 6 ou plus est introuvable pour ${moteur}." >&2
     echo "Installez-le en portée utilisateur : Install-Module Pester -MinimumVersion 6.0 -Scope CurrentUser" >&2
     return 2
   fi
@@ -68,13 +80,25 @@ main() {
   echo "Copie du dépôt vers $(wslpath -w "$COPIE")"
   tar -C "$RACINE" --exclude=.git -cf - . | tar -C "$COPIE" -xf -
 
-  local statut=0 script_win
+  local statut=0 script_win moteur code
   script_win="$(wslpath -w "$COPIE/tools/Invoke-Tests.ps1")"
   # Dossier courant Windows (et non le chemin UNC \\wsl.localhost\...) : Pester ne gère pas ce dernier.
   cd "$COPIE"
-  # Sortie console en UTF-8 pour que les accents s'affichent correctement dans WSL.
-  powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
-    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '${script_win}'; exit \$LASTEXITCODE" || statut=$?
+  while IFS= read -r moteur; do
+    if [[ "$moteur" != "powershell.exe" ]] && ! verifier_pester "$moteur"; then
+      echo "${moteur} ignoré : Pester 6 absent pour ce moteur." >&2
+      continue
+    fi
+    printf '\n===== %s =====\n' "$moteur"
+    code=0
+    # Sortie console en UTF-8 pour que les accents s'affichent correctement dans WSL.
+    # -ExecutionPolicy Bypass : nom officiel Microsoft, limité à ce processus.
+    "$moteur" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
+      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '${script_win}'; exit \$LASTEXITCODE" || code=$?
+    if [[ $code -ne 0 ]]; then
+      statut=1
+    fi
+  done < <(moteurs_windows)
   return "$statut"
 }
 
