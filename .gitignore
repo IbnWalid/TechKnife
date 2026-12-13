@@ -1,0 +1,31 @@
+# Rapports et journaux générés par les modules
+reports/
+logs/
+*.log
+
+# Résultats de tests et couverture
+TestResults/
+testResults.xml
+coverage.xml
+*.trx
+
+# Fichiers temporaires
+tmp/
+*.tmp
+*.bak
+*~
+
+# Systèmes d'exploitation
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Éditeurs
+.vscode/
+.idea/
+*.swp
+
+# Secrets et configuration locale
+.env
+*.local.ps1
+*.local.json

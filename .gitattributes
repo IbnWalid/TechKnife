@@ -1,0 +1,25 @@
+# Normalisation des fins de ligne
+* text=auto
+
+# PowerShell et scripts batch Windows : CRLF
+*.ps1  text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+
+# Bash, tests bats et documentation : LF
+*.sh   text eol=lf
+*.bats text eol=lf
+*.md   text eol=lf
+
+# Configuration
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+
+# Binaires
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.zip  binary
