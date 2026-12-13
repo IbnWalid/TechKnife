@@ -107,13 +107,21 @@ function Get-TKModuleCommand {
         }
         return @{ Executable = 'bash'; Arguments = $arguments }
     }
-    # Même exécutable que le launcher : powershell.exe (5.1) ou pwsh (7).
+    # Même moteur que le launcher : powershell.exe (5.1) ou pwsh (7), pris dans $PSHOME
+    # (le processus hôte peut être l'ISE ou un autre hôte qui n'exécute pas -File).
     # -ExecutionPolicy Bypass ne vaut que pour ce processus enfant (rien n'est changé sur la machine).
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Info.Path)
     if ($DryRun) {
         $arguments += '-DryRun'
     }
-    return @{ Executable = (Get-Process -Id $PID).Path; Arguments = $arguments }
+    $executable = Join-Path $PSHOME 'pwsh'
+    if ($PSVersionTable.PSEdition -ne 'Core') {
+        $executable = Join-Path $PSHOME 'powershell.exe'
+    }
+    elseif (Test-TKIsWindows) {
+        $executable = Join-Path $PSHOME 'pwsh.exe'
+    }
+    return @{ Executable = $executable; Arguments = $arguments }
 }
 
 function Invoke-TKModule {
