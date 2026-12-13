@@ -179,6 +179,37 @@ Describe 'Initialize-TKEnvironment' {
             $resultat.SessionId.IndexOfAny([char[]]':*?"<>|\/ ') | Should -Be -1
         }
 
+        It 'réutilise le SessionId transmis par -SessionId' {
+            $resultat = Initialize-TKEnvironment -Root (Join-Path $TestDrive 'Transmis') -SessionId '20261213-101500-abc123'
+            $resultat.SessionId | Should -Be '20261213-101500-abc123'
+        }
+
+        It 'réutilise le SessionId de TK_SESSION_ID (module lancé par le launcher)' {
+            $ancien = $env:TK_SESSION_ID
+            $env:TK_SESSION_ID = '20261213-101500-def456'
+            try {
+                (Initialize-TKEnvironment -Root (Join-Path $TestDrive 'Herite')).SessionId | Should -Be '20261213-101500-def456'
+            }
+            finally {
+                $env:TK_SESSION_ID = $ancien
+            }
+        }
+
+        It 'ignore un TK_SESSION_ID mal formé et en génère un nouveau' {
+            $ancien = $env:TK_SESSION_ID
+            $env:TK_SESSION_ID = '..\..\Windows'
+            try {
+                (Initialize-TKEnvironment -Root (Join-Path $TestDrive 'Malforme')).SessionId | Should -Match '^\d{8}-\d{6}-[0-9a-f]{6}$'
+            }
+            finally {
+                $env:TK_SESSION_ID = $ancien
+            }
+        }
+
+        It 'refuse un -SessionId mal formé' {
+            { Initialize-TKEnvironment -Root (Join-Path $TestDrive 'Refus') -SessionId 'a/b' } | Should -Throw
+        }
+
         It 'diffère d''une session à l''autre' {
             $racine = Join-Path $TestDrive 'Sessions'
             $premier = (Initialize-TKEnvironment -Root $racine).SessionId
