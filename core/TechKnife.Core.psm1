@@ -768,6 +768,93 @@ function Confirm-TKAction {
     return (@('o', 'oui', 'y', 'yes') -contains $reponse.Trim().ToLowerInvariant())
 }
 
+function Invoke-TKAction {
+    <#
+    .SYNOPSIS
+        Exécute une action qui modifie le système, protégée par simulation et confirmation.
+    .DESCRIPTION
+        Avec -DryRun : n'exécute jamais le script, écrit une entrée « Simulation » dans le
+        journal d'intervention. Sinon : demande confirmation (sauf -Force), exécute le
+        script dans un try/catch (les erreurs non bloquantes comptent comme des échecs)
+        et écrit une entrée « Modification » avec le résultat.
+    .PARAMETER Description
+        Ce que fait l'action, en français (ex. « Vider le cache DNS »).
+    .PARAMETER ScriptBlock
+        Le code qui modifie le système.
+    .PARAMETER Cible
+        Sur quoi porte l'action (ex. « Client DNS »), pour le journal d'intervention.
+    .PARAMETER DryRun
+        Mode simulation : rien n'est exécuté.
+    .PARAMETER Force
+        Exécute sans demander de confirmation.
+    .OUTPUTS
+        Objet : Description, Executed, Success, Error.
+    .EXAMPLE
+        Invoke-TKAction -Description 'Vider le cache DNS' -Cible 'Client DNS' -ScriptBlock { Clear-DnsClientCache } -DryRun
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Description,
+
+        [Parameter(Mandatory = $true)]
+        [scriptblock] $ScriptBlock,
+
+        [string] $Cible = '',
+
+        [switch] $DryRun,
+
+        [switch] $Force
+    )
+
+    $resultat = [pscustomobject]@{
+        Description = $Description
+        Executed    = $false
+        Success     = $false
+        Error       = $null
+    }
+
+    if ($DryRun) {
+        Write-TKLog -Level Info -Message "[SIMULATION] $Description : rien n'est exécuté."
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Simulation -Resultat 'Non exécuté (simulation)'
+        $resultat.Success = $true
+        return $resultat
+    }
+
+    if (-not (Confirm-TKAction -Message "Confirmer : $Description ?" -Force:$Force)) {
+        Write-TKLog -Level Info -Message "Action annulée : $Description"
+        $resultat.Error = 'Action annulée par l''utilisateur.'
+        return $resultat
+    }
+
+    $resultat.Executed = $true
+    try {
+        # 2>&1 : les erreurs non bloquantes du script sont récupérées au lieu d'être ignorées.
+        $flux = @(& $ScriptBlock 2>&1)
+        $erreurs = @($flux | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+        if ($erreurs.Count -gt 0) {
+            $resultat.Error = $erreurs[0].Exception.Message
+        }
+        else {
+            $resultat.Success = $true
+        }
+    }
+    catch {
+        $resultat.Error = $_.Exception.Message
+    }
+
+    if ($resultat.Success) {
+        Write-TKLog -Level Success -Message "$Description : réussi."
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Modification -Resultat 'Réussi'
+    }
+    else {
+        Write-TKLog -Level Error -Message "$Description : échec ($($resultat.Error))"
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Modification -Resultat ('Échec : ' + $resultat.Error)
+    }
+    return $resultat
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -780,5 +867,6 @@ Export-ModuleMember -Function @(
     'Get-TKModules',
     'Test-TKInteractive',
     'Read-TKHost',
-    'Confirm-TKAction'
+    'Confirm-TKAction',
+    'Invoke-TKAction'
 )
