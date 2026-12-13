@@ -617,6 +617,62 @@ function Get-TKModuleInfo {
     }
 }
 
+function Get-TKModules {
+    <#
+    .SYNOPSIS
+        Découvre les modules TechKnife disponibles pour une plateforme.
+    .DESCRIPTION
+        Parcourt récursivement <Root>/modules à la recherche de fichiers .ps1 et .sh,
+        lit leur en-tête .TOOLKIT, garde ceux de la plateforme demandée (ou « All »)
+        et les trie par catégorie puis par nom. Un fichier illisible ou sans en-tête
+        valide est ignoré (avertissement dans le journal) sans arrêter la découverte.
+    .PARAMETER Root
+        Dossier de TechKnife (celui qui contient modules/).
+    .PARAMETER Platform
+        Windows ou Linux. Par défaut : la plateforme courante.
+    .OUTPUTS
+        Objets TechKnife.ModuleInfo (voir Get-TKModuleInfo).
+    .EXAMPLE
+        Get-TKModules -Root $PSScriptRoot -Platform Windows
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '',
+        Justification = 'Nom imposé par la spécification du socle : la fonction renvoie la liste des modules.')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Root,
+
+        [ValidateSet('Windows', 'Linux')]
+        [string] $Platform
+    )
+
+    if (-not $Platform) {
+        $Platform = 'Linux'
+        if (Test-TKIsWindows) {
+            $Platform = 'Windows'
+        }
+    }
+
+    $dossierModules = Join-Path $Root 'modules'
+    if (-not (Test-Path -LiteralPath $dossierModules -PathType Container)) {
+        Write-TKLog -Level Warning -NoConsole -Message "Dossier des modules introuvable : $dossierModules"
+        return
+    }
+
+    $fichiers = @(Get-ChildItem -LiteralPath $dossierModules -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { @('.ps1', '.sh') -contains $_.Extension.ToLowerInvariant() })
+
+    $modules = @()
+    foreach ($fichier in $fichiers) {
+        $info = Get-TKModuleInfo -Path $fichier.FullName
+        if ($info -and ($info.Platform -eq $Platform -or $info.Platform -eq 'All')) {
+            $modules += $info
+        }
+    }
+    $modules | Sort-Object -Property Category, Name
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -625,5 +681,6 @@ Export-ModuleMember -Function @(
     'Write-TKLog',
     'Write-TKIntervention',
     'Export-TKIntervention',
-    'Get-TKModuleInfo'
+    'Get-TKModuleInfo',
+    'Get-TKModules'
 )
