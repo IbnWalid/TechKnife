@@ -6,6 +6,8 @@ $script:TKVersion = '0.1.0'
 $script:TKEnvironnement = $null
 # Encodage des journaux : UTF-8 sans BOM (lisible par les outils de collecte).
 $script:TKUtf8SansBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
+# Moteur de vérifications (New-TKCheck, Invoke-TKChecks...) : fichier séparé, même module.
+. (Join-Path $PSScriptRoot 'TechKnife.Checks.ps1')
 
 function Test-TKIsWindows {
     <#
@@ -958,6 +960,9 @@ function New-TKReport {
         Titre du rapport.
     .PARAMETER Sections
         Tableau de sections (voir la description).
+    .PARAMETER Checks
+        Liste de vérifications (New-TKCheck). Le rapport commence alors par un résumé pour
+        le dirigeant, puis les points critiques, les points à surveiller et le détail.
     .PARAMETER Format
         Html, Txt ou Both.
     .PARAMETER OutputDirectory
@@ -967,14 +972,18 @@ function New-TKReport {
     .EXAMPLE
         New-TKReport -Title 'Fiche système' -Sections $sections -Format Both
     #>
-    [CmdletBinding(SupportsShouldProcess = $true)]
+    [CmdletBinding(SupportsShouldProcess = $true, DefaultParameterSetName = 'Sections')]
     [OutputType([System.IO.FileInfo])]
     param(
         [Parameter(Mandatory = $true)]
         [string] $Title,
 
-        [Parameter(Mandatory = $true)]
+        [Parameter(Mandatory = $true, ParameterSetName = 'Sections')]
         [hashtable[]] $Sections,
+
+        [Parameter(Mandatory = $true, ParameterSetName = 'Checks')]
+        [AllowEmptyCollection()]
+        [object[]] $Checks,
 
         [ValidateSet('Html', 'Txt', 'Both')]
         [string] $Format = 'Html',
@@ -986,6 +995,10 @@ function New-TKReport {
         OK        = @{ Classe = 'ok'; Libelle = 'OK' }
         Attention = @{ Classe = 'attention'; Libelle = 'ATTENTION' }
         Critique  = @{ Classe = 'critique'; Libelle = 'CRITIQUE' }
+    }
+    $avecChecks = $PSCmdlet.ParameterSetName -eq 'Checks'
+    if ($avecChecks) {
+        $Sections = @()
     }
     foreach ($section in $Sections) {
         if (-not $section.Title) {
@@ -1081,6 +1094,12 @@ function New-TKReport {
         $comptes[[string] $section.Status]++
     }
     $bilan = "$($comptes.OK) OK, $($comptes.Attention) à surveiller, $($comptes.Critique) critique(s)"
+    if ($avecChecks) {
+        $bilan = Format-TKCheckSummary -Checks $Checks
+        $resumeDirigeant = Get-TKExecutiveSummary -Checks $Checks
+        $critiques = @($Checks | Where-Object { $_.Status -eq 'Critique' })
+        $aSurveiller = @($Checks | Where-Object { $_.Status -eq 'Attention' })
+    }
     $utf8AvecBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true
     $fichiers = @()
 
@@ -1097,7 +1116,8 @@ function New-TKReport {
             'h2{font-size:1.2em;margin:.2em 0}.resume{font-weight:600}' +
             'table{border-collapse:collapse;width:100%;margin:.4em 0}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}' +
             'th{background:#f2f2f2}.statut{display:inline-block;padding:1px 8px;border:1px solid;border-radius:3px;font-size:.85em;font-weight:700}' +
-            '.ok{color:#1e6b1e}.attention{color:#8a5a00}.critique{color:#a01818}' +
+            '.ok{color:#1e6b1e}.attention{color:#8a5a00}.critique{color:#a01818}.info{color:#0b5f73}.nonverifie{color:#666}' +
+            '.dirigeant{border:2px solid #333;padding:.4em 1em;background:#fafafa}.verif{border-left:4px solid #ccc;padding-left:.8em}' +
             'footer{border-top:1px solid #999;margin-top:2em;padding-top:.5em;color:#555;font-size:.9em}' +
             '@media print{body{margin:0;max-width:none}}' +
             '</style>')
@@ -1106,6 +1126,74 @@ function New-TKReport {
         $null = $sb.AppendLine('<p class="meta">Machine : ' + (& $enc $machine) + ' - Date : ' + (& $enc $date) +
             ' - TechKnife ' + (& $enc $version) + ' - Session : ' + (& $enc $sessionAffichee) + '</p>')
         $null = $sb.AppendLine('<p>Bilan : ' + (& $enc $bilan) + '.</p></header>')
+        if ($avecChecks) {
+            # Bloc complet d'une vérification : statut, nom, constat, pourquoi, que faire, données.
+            $blocVerif = {
+                param($Check)
+                $st = $script:TKStatuts[[string] $Check.Status]
+                $null = $sb.AppendLine('<div class="verif"><h3><span class="statut ' + $st.Classe + '">' + $st.Libelle + '</span> ' +
+                    (& $enc $Check.Name) + '</h3>')
+                $null = $sb.AppendLine('<p class="resume">' + (& $enc $Check.Finding) + '</p>')
+                if ($Check.Explanation) {
+                    $null = $sb.AppendLine('<p><strong>Pourquoi :</strong> ' + (& $enc $Check.Explanation) + '</p>')
+                }
+                $conseils = @($Check.Advice | Where-Object { $_ })
+                if ($conseils.Count -gt 0) {
+                    $null = $sb.Append('<p><strong>Que faire :</strong></p><ol>')
+                    foreach ($conseil in $conseils) {
+                        $null = $sb.Append('<li>' + (& $enc $conseil) + '</li>')
+                    }
+                    $null = $sb.AppendLine('</ol>')
+                }
+                $donneesVerif = & $normaliser $Check.Data
+                if ($donneesVerif -is [string]) {
+                    $null = $sb.AppendLine('<p>' + (& $enc $donneesVerif) + '</p>')
+                }
+                elseif ($donneesVerif) {
+                    $null = $sb.Append('<table><tr>')
+                    foreach ($colonne in $donneesVerif.Colonnes) {
+                        $null = $sb.Append('<th>' + (& $enc $colonne) + '</th>')
+                    }
+                    $null = $sb.AppendLine('</tr>')
+                    foreach ($ligne in $donneesVerif.Lignes) {
+                        $null = $sb.Append('<tr>')
+                        foreach ($valeur in $ligne) {
+                            $null = $sb.Append('<td>' + (& $enc $valeur) + '</td>')
+                        }
+                        $null = $sb.AppendLine('</tr>')
+                    }
+                    $null = $sb.AppendLine('</table>')
+                }
+                if ($Check.Reference) {
+                    $null = $sb.AppendLine('<p class="meta">Référence : ' + (& $enc $Check.Reference) + '</p>')
+                }
+                $null = $sb.AppendLine('</div>')
+            }
+            # Phrase construite par TechKnife (nombres et texte constant) : pas d'encodage, accents lisibles.
+            $null = $sb.AppendLine('<section class="dirigeant"><h2>Résumé pour le dirigeant</h2><p>' + $resumeDirigeant + '</p></section>')
+            foreach ($groupe in @(@{ Titre = 'Points critiques'; Liste = $critiques }, @{ Titre = 'Points à surveiller'; Liste = $aSurveiller })) {
+                if ($groupe.Liste.Count -eq 0) {
+                    continue
+                }
+                $null = $sb.AppendLine('<section><h2>' + $groupe.Titre + '</h2>')
+                foreach ($c in $groupe.Liste) {
+                    & $blocVerif $c
+                }
+                $null = $sb.AppendLine('</section>')
+            }
+            $null = $sb.AppendLine('<section><h2>Détail des vérifications</h2>')
+            $null = $sb.AppendLine('<table><tr><th>Statut</th><th>Catégorie</th><th>Vérification</th><th>Constat</th></tr>')
+            foreach ($c in $Checks) {
+                $st = $script:TKStatuts[[string] $c.Status]
+                $null = $sb.AppendLine('<tr><td><span class="statut ' + $st.Classe + '">' + $st.Libelle + '</span></td><td>' +
+                    (& $enc $c.Category) + '</td><td>' + (& $enc $c.Name) + '</td><td>' + (& $enc $c.Finding) + '</td></tr>')
+            }
+            $null = $sb.AppendLine('</table>')
+            foreach ($c in @($Checks | Where-Object { $_.Status -eq 'Info' -or $_.Status -eq 'NonVerifie' })) {
+                & $blocVerif $c
+            }
+            $null = $sb.AppendLine('</section>')
+        }
         foreach ($section in $Sections) {
             $statut = $statuts[[string] $section.Status]
             $null = $sb.AppendLine('<section>')
@@ -1154,6 +1242,39 @@ function New-TKReport {
         $lignesTxt.Add(('=' * $Title.Length))
         $lignesTxt.Add("Machine : $machine - Date : $date - TechKnife $version - Session : $sessionAffichee")
         $lignesTxt.Add("Bilan : $bilan.")
+        if ($avecChecks) {
+            $lignesTxt.Add('')
+            $lignesTxt.Add('Résumé : ' + $resumeDirigeant)
+            $texteVerif = {
+                param($Check)
+                $st = $script:TKStatuts[[string] $Check.Status]
+                $lignesTxt.Add('')
+                $lignesTxt.Add('[' + $st.Libelle + '] ' + $Check.Name + ' : ' + $Check.Finding)
+                if ($Check.Explanation) {
+                    $lignesTxt.Add('  Pourquoi : ' + $Check.Explanation)
+                }
+                $n = 0
+                foreach ($conseil in @($Check.Advice | Where-Object { $_ })) {
+                    $n++
+                    $lignesTxt.Add('  ' + $n + '. ' + $conseil)
+                }
+            }
+            foreach ($groupe in @(@{ Titre = 'POINTS CRITIQUES'; Liste = $critiques }, @{ Titre = 'POINTS À SURVEILLER'; Liste = $aSurveiller })) {
+                if ($groupe.Liste.Count -eq 0) {
+                    continue
+                }
+                $lignesTxt.Add('')
+                $lignesTxt.Add($groupe.Titre)
+                foreach ($c in $groupe.Liste) {
+                    & $texteVerif $c
+                }
+            }
+            $lignesTxt.Add('')
+            $lignesTxt.Add('DÉTAIL DES VÉRIFICATIONS')
+            foreach ($c in $Checks) {
+                $lignesTxt.Add('  ' + (Format-TKCheckLine -Check $c) + ' (' + $c.Category + ')')
+            }
+        }
         foreach ($section in $Sections) {
             $statut = $statuts[[string] $section.Status]
             $lignesTxt.Add('')
@@ -1311,5 +1432,17 @@ Export-ModuleMember -Function @(
     'New-TKReport',
     'Get-TKVersion',
     'Open-TKFolder',
-    'Invoke-TKFallbackCleanup'
+    'Invoke-TKFallbackCleanup',
+    'New-TKCheck',
+    'Invoke-TKChecks',
+    'Test-TKColor',
+    'Format-TKCheckLine',
+    'Format-TKCheckDetail',
+    'Format-TKCheckSummary',
+    'Write-TKCheckText',
+    'Show-TKCheckResults',
+    'Get-TKThreshold',
+    'Save-TKCheckResults',
+    'Read-TKCheckResults',
+    'Get-TKExecutiveSummary'
 )
