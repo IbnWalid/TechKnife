@@ -385,7 +385,7 @@ initialiser_repli() {
   # shellcheck disable=SC2317 # remplacements appelés par tk_cleanup_fallback
   _tk_is_interactive() { return 0; }
   # shellcheck disable=SC2317
-  _tk_open_folder() { printf 'OUVERT:%s\n' "$1"; }
+  _tk_open_path() { printf 'OUVERT:%s\n' "$1"; }
   run tk_cleanup_fallback <<< $'o\no\n'
   [ "$status" -eq 0 ]
   [[ "$output" == *"$repli"* ]]

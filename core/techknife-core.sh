@@ -413,15 +413,15 @@ tk_export_intervention() {
   printf '%s\n' "$sortie"
 }
 
-# _tk_open_folder <dossier> : ouvre le dossier dans le gestionnaire de fichiers si
-# possible (xdg-open en session graphique), sinon affiche seulement son chemin.
-_tk_open_folder() {
+# _tk_open_path <chemin> : ouvre un dossier ou un rapport avec l'application par
+# défaut (xdg-open en session graphique), sinon affiche seulement son chemin.
+_tk_open_path() {
   local dossier="$1"
   if command -v xdg-open >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
     xdg-open "$dossier" >/dev/null 2>&1 &
     return 0
   fi
-  printf 'Ouvrez ce dossier pour copier les rapports : %s\n' "$dossier"
+  printf 'Ouvrez ce fichier ou ce dossier : %s\n' "$dossier"
 }
 
 # tk_cleanup_fallback : fin de session. Uniquement en cas de repli dans le dossier
@@ -434,7 +434,7 @@ tk_cleanup_fallback() {
   local dossier="${TK_ROOT_DIR:-}"
   printf 'Journaux et rapports de cette session : %s (dossier temporaire, la clé était en lecture seule).\n' "$dossier"
   if tk_confirm "Ouvrir ce dossier pour copier les rapports ?"; then
-    _tk_open_folder "$dossier"
+    _tk_open_path "$dossier"
   fi
   # Garde-fous : seulement un dossier TechKnife-<uid> directement sous le dossier temporaire.
   local parent nom
@@ -556,8 +556,48 @@ tk_check() {
       "$(_tk_tsv "$explication")" "$(_tk_tsv "$conseils")" >> "$(tk_check_file)" 2>/dev/null || true
     tk_intervention "Vérification : ${id}" "$id" Consultation "${statut} - ${constat}" || true
   fi
-  printf '  '
-  tk_check_line "$statut" "$constat"
+  # Pendant un bilan rapide, seul le récapitulatif du module s'affiche.
+  if [[ "${TK_QUICKSCAN:-0}" != "1" ]]; then
+    printf '  '
+    tk_check_line "$statut" "$constat"
+  fi
+}
+
+# tk_progress <n> <total> <libellé> : compteur simple « [n/total] libellé » sur la
+# sortie d'erreur, seulement dans un terminal et hors bilan rapide.
+tk_progress() {
+  if [[ -t 2 && "${TK_QUICKSCAN:-0}" != "1" ]]; then
+    printf '  [%s/%s] %s\n' "$1" "$2" "$3" >&2
+  fi
+}
+
+# tk_diagnostic_begin <titre> : début d'un module de diagnostic (efface les résultats
+# d'un lancement précédent dans la même session, affiche le titre).
+tk_diagnostic_begin() {
+  local fichier
+  fichier="$(tk_check_file)"
+  rm -f -- "$fichier" "${fichier%.tsv}.rapport"
+  if [[ "${TK_QUICKSCAN:-0}" != "1" ]]; then
+    printf '\n  %s\n' "$1"
+  fi
+}
+
+# tk_diagnostic_end <titre> [txt|none] : fin d'un module de diagnostic. Écrit le
+# rapport texte (sauf none ou bilan rapide), mémorise son chemin pour le launcher
+# (logs/resultats-<module>-<session>.rapport) et affiche le récapitulatif.
+tk_diagnostic_end() {
+  local titre="$1" format="${2:-txt}" fichier rapport
+  fichier="$(tk_check_file)"
+  if [[ "${TK_QUICKSCAN:-0}" == "1" ]]; then
+    printf '  %s : %s\n' "$titre" "$(tk_check_summary "$fichier")"
+    return 0
+  fi
+  printf '\n  Bilan : %s\n' "$(tk_check_summary "$fichier")"
+  if [[ "$format" == "txt" ]] && rapport="$(tk_check_report "$titre" "$fichier")"; then
+    printf '%s\n' "$rapport" > "${fichier%.tsv}.rapport"
+    printf '  Rapport : %s\n' "$rapport"
+  fi
+  return 0
 }
 
 # tk_check_summary [fichier] : « 12 OK · 2 à surveiller · 1 critique · 1 non vérifiée ».

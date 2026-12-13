@@ -287,7 +287,7 @@ Describe 'Invoke-TKFallbackCleanup' {
         Set-Content -LiteralPath (Join-Path (Join-Path $script:Repli 'reports') 'rapport.txt') -Value 'x'
         $script:EnvRepli = [pscustomobject]@{ Root = $script:Repli; IsFallback = $true; SessionId = '20261213-101500-abc123' }
         Mock -ModuleName TechKnife.Core Write-TKConsole { }
-        Mock -ModuleName TechKnife.Core Open-TKFolder { }
+        Mock -ModuleName TechKnife.Core Open-TKPath { }
         Mock -ModuleName TechKnife.Core Test-TKInteractive { $true }
     }
 
@@ -299,14 +299,14 @@ Describe 'Invoke-TKFallbackCleanup' {
     It 'ne fait rien quand on travaille sur la clé' {
         $surCle = [pscustomobject]@{ Root = $script:Repli; IsFallback = $false; SessionId = '20261213-101500-abc123' }
         Invoke-TKFallbackCleanup -Environnement $surCle | Should -BeFalse
-        Should -Invoke -ModuleName TechKnife.Core Open-TKFolder -Times 0 -Exactly
+        Should -Invoke -ModuleName TechKnife.Core Open-TKPath -Times 0 -Exactly
         Test-Path -LiteralPath $script:Repli | Should -BeTrue
     }
 
     It 'affiche le chemin, ouvre le dossier puis le supprime après deux confirmations' {
         Mock -ModuleName TechKnife.Core Read-TKHost { 'o' }
         Invoke-TKFallbackCleanup -Environnement $script:EnvRepli | Should -BeTrue
-        Should -Invoke -ModuleName TechKnife.Core Open-TKFolder -Times 1 -Exactly
+        Should -Invoke -ModuleName TechKnife.Core Open-TKPath -Times 1 -Exactly
         Should -Invoke -ModuleName TechKnife.Core Write-TKConsole -ParameterFilter { $Message -like "*$($script:Repli)*" }
         Test-Path -LiteralPath $script:Repli | Should -BeFalse
     }

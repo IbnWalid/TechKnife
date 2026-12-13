@@ -109,7 +109,7 @@ MODULE
   tk_load_modules "$RACINE_TK"
   run tk_menu "$RACINE_TK" 0 <<< $'S\n4\n\n3\n\nQ\n'
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Simulation : ACTIVE"* ]]
+  [[ "$output" == *"SIMULATION ACTIVE"* ]]
   [[ "$output" == *"code retour 1"* ]]
   [[ "$output" == *"MODULE-OK ARGS=--dry-run"* ]]
 }
@@ -150,4 +150,97 @@ MODULE
   [ "$status" -eq 0 ]
   [ -f "${TK_REPORT_DIR}/intervention-${TK_SESSION_ID}.txt" ]
   [[ "$output" == *"NETTOYAGE-APPELE"* ]]
+}
+
+# Module de diagnostic factice (Diagnostic, N1, lecture seule : retenu par le bilan).
+creer_diag() {
+  cat > "${RACINE_TK}/modules/tests/diag.sh" <<MODULE
+#!/usr/bin/env bash
+# .TOOLKIT
+# Name: Diagnostic factice
+# Category: Diagnostic
+# Level: N1
+# Platform: Linux
+# RequiresAdmin: false
+# ModifiesSystem: false
+# Description: Diagnostic de test.
+# .ENDTOOLKIT
+source "${RACINE}/core/techknife-core.sh"
+rapport=txt
+[[ "\${1:-}" == "--report" ]] && rapport="\$2"
+tk_init_env "\${TK_ROOT}" 2>/dev/null
+tk_diagnostic_begin "Diagnostic factice"
+tk_check d1 OK "Point correct." "" "" Test
+tk_check d2 Critique "Point critique." "Grave." "Agir" Test
+tk_diagnostic_end "Diagnostic factice" "\$rapport"
+MODULE
+}
+
+@test "bannière encadrée : machine, système, utilisateur, domaine, droits, simulation, journaux, session" {
+  # shellcheck source=../../launch.sh
+  source "$LAUNCH"
+  tk_init_env "$RACINE_TK" 2>/dev/null
+  run tk_show_banner 1
+  [[ "${lines[0]}" =~ ^\+-+\+$ ]]
+  [[ "$output" == *"Machine"*"Système"*"Utilisateur"*"Domaine"*"Droits root"*"SIMULATION ACTIVE"*"Journaux"*"Session"* ]]
+  [[ "$output" == *"$TK_SESSION_ID"* ]]
+}
+
+@test "menu : 0 Bilan rapide en tête, numéros alignés, [ADMIN] grisé sans root" {
+  # shellcheck source=../../launch.sh
+  source "$LAUNCH"
+  # shellcheck disable=SC2317 # remplace la détection de root
+  tk_is_root() { return 1; }
+  tk_init_env "$RACINE_TK" 2>/dev/null
+  tk_load_modules "$RACINE_TK"
+  run tk_show_menu_list
+  [[ "${lines[0]}" == "    0. Bilan rapide"* ]]
+  [[ "$output" == *"    1. [N1] Module admin [ADMIN] [MODIFIE] (droits requis)"* ]]
+}
+
+@test "--module sur un diagnostic affiche le récapitulatif sur une ligne" {
+  creer_diag
+  run bash "$LAUNCH" --root "$RACINE_TK" --module diag
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Bilan : 1 OK · 0 à surveiller · 1 critique · 0 non vérifiée"* ]]
+  [[ "$output" != *$'\033'* ]]
+}
+
+@test "--quick-scan : seuls les diagnostics N1 en lecture seule, un seul rapport de bilan" {
+  creer_diag
+  run bash "$LAUNCH" --root "$RACINE_TK" --quick-scan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Module"*"OK"*"À surveiller"* ]]
+  [[ "$output" == *"Diagnostic factice"* ]]
+  [[ "$output" != *"MODULE-OK"* ]]
+  [ "$(find "$RACINE_TK/reports" -name 'rapport-bilan-rapide-*.txt' | wc -l)" -eq 1 ]
+  [ "$(find "$RACINE_TK/reports" -name 'rapport-diagnostic-factice-*' | wc -l)" -eq 0 ]
+}
+
+@test "menu : après un diagnostic, D affiche le détail puis Entrée revient" {
+  creer_diag
+  # shellcheck source=../../launch.sh
+  source "$LAUNCH"
+  # shellcheck disable=SC2317 # remplace la détection du terminal
+  _tk_is_interactive() { return 0; }
+  tk_init_env "$RACINE_TK" 2>/dev/null
+  tk_load_modules "$RACINE_TK"
+  run tk_menu "$RACINE_TK" 0 <<< $'1\nD\n\nQ\nn\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Voir le détail (D)"* ]]
+  [[ "$output" == *"Pourquoi : Grave."* ]]
+  [[ "$output" == *"1. Agir"* ]]
+}
+
+@test "menu : 0 lance le bilan rapide" {
+  creer_diag
+  # shellcheck source=../../launch.sh
+  source "$LAUNCH"
+  # shellcheck disable=SC2317
+  _tk_is_interactive() { return 0; }
+  tk_init_env "$RACINE_TK" 2>/dev/null
+  tk_load_modules "$RACINE_TK"
+  run tk_menu "$RACINE_TK" 0 <<< $'0\n\nQ\nn\n'
+  [ "$status" -eq 0 ]
+  [ "$(find "$RACINE_TK/reports" -name 'rapport-bilan-rapide-*.txt' | wc -l)" -eq 1 ]
 }

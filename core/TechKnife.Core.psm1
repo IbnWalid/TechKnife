@@ -8,6 +8,8 @@ $script:TKEnvironnement = $null
 $script:TKUtf8SansBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
 # Moteur de vérifications (New-TKCheck, Invoke-TKChecks...) : fichier séparé, même module.
 . (Join-Path $PSScriptRoot 'TechKnife.Checks.ps1')
+# Interface en ligne de commande et lanceur commun des diagnostics.
+. (Join-Path $PSScriptRoot 'TechKnife.Interface.ps1')
 
 function Test-TKIsWindows {
     <#
@@ -1326,11 +1328,12 @@ function Get-TKVersion {
     return $script:TKVersion
 }
 
-function Open-TKFolder {
+function Open-TKPath {
     <#
     .SYNOPSIS
-        Ouvre un dossier dans le gestionnaire de fichiers (Explorateur sous Windows,
-        xdg-open en session graphique Linux) ; sinon affiche seulement son chemin.
+        Ouvre un dossier ou un rapport avec l'application par défaut (Explorateur ou
+        navigateur sous Windows, xdg-open en session graphique Linux) ; sinon affiche
+        seulement son chemin. Action demandée par le technicien, rien n'est modifié.
     #>
     [CmdletBinding()]
     param(
@@ -1347,7 +1350,7 @@ function Open-TKFolder {
         $null = Start-Process -FilePath $xdg[0].Source -ArgumentList @('"' + $Path + '"')
         return
     }
-    Write-TKConsole -Message "Ouvrez ce dossier pour copier les rapports : $Path"
+    Write-TKConsole -Message "Ouvrez ce fichier ou ce dossier : $Path"
 }
 
 function Invoke-TKFallbackCleanup {
@@ -1379,7 +1382,7 @@ function Invoke-TKFallbackCleanup {
     Write-TKConsole -Level Warning -Message ("Journaux et rapports de cette session : $dossier " +
         '(dossier temporaire, la clé était en lecture seule).')
     if (Confirm-TKAction -Message 'Ouvrir ce dossier pour copier les rapports ?') {
-        Open-TKFolder -Path $dossier
+        Open-TKPath -Path $dossier
     }
 
     $temp = $env:TEMP
@@ -1431,7 +1434,7 @@ Export-ModuleMember -Function @(
     'Invoke-TKAction',
     'New-TKReport',
     'Get-TKVersion',
-    'Open-TKFolder',
+    'Open-TKPath',
     'Invoke-TKFallbackCleanup',
     'New-TKCheck',
     'Invoke-TKChecks',
@@ -1444,5 +1447,13 @@ Export-ModuleMember -Function @(
     'Get-TKThreshold',
     'Save-TKCheckResults',
     'Read-TKCheckResults',
-    'Get-TKExecutiveSummary'
+    'Get-TKExecutiveSummary',
+    'Get-TKHostInfo',
+    'Format-TKBanner',
+    'Format-TKMenu',
+    'Write-TKLines',
+    'Test-TKQuickScanModule',
+    'Format-TKQuickScanTable',
+    'Get-TKModuleResults',
+    'Invoke-TKDiagnostic'
 )
