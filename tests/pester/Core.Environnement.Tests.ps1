@@ -25,6 +25,12 @@ Describe 'TechKnife.Core' {
     }
 }
 
+Describe 'Get-TKVersion' {
+    It 'renvoie la version du socle' {
+        Get-TKVersion | Should -Be '0.1.0'
+    }
+}
+
 Describe 'Test-TKIsWindows' {
     It 'renvoie un booléen' {
         Test-TKIsWindows | Should -BeOfType [bool]

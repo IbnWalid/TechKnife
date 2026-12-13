@@ -1116,6 +1116,22 @@ function New-TKReport {
     return $fichiers
 }
 
+function Get-TKVersion {
+    <#
+    .SYNOPSIS
+        Renvoie la version de TechKnife.
+    .OUTPUTS
+        System.String
+    .EXAMPLE
+        "TechKnife $(Get-TKVersion)"
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    return $script:TKVersion
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -1130,5 +1146,6 @@ Export-ModuleMember -Function @(
     'Read-TKHost',
     'Confirm-TKAction',
     'Invoke-TKAction',
-    'New-TKReport'
+    'New-TKReport',
+    'Get-TKVersion'
 )
