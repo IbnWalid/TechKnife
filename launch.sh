@@ -164,11 +164,15 @@ tk_menu() {
         ;;
       '?') tk_show_help ;;
       [qQ])
-        local journal="${TK_LOG_DIR}/intervention-${TK_SESSION_ID}.jsonl"
-        if [[ -f "$journal" ]]; then
-          tk_log INFO "Journal d'intervention de la session : ${journal}"
-        fi
+        local journal="${TK_LOG_DIR}/intervention-${TK_SESSION_ID}.jsonl" resume
         TK_LOG_CONSOLE=0 tk_log INFO "Fin de session TechKnife."
+        if [[ -f "$journal" ]] && tk_confirm "Exporter le journal d'intervention pour le client ?"; then
+          if resume="$(tk_export_intervention)"; then
+            tk_log INFO "Journal d'intervention exporté : ${resume}"
+          fi
+        fi
+        # Repli dans le dossier temporaire seulement : ouverture puis suppression proposées.
+        tk_cleanup_fallback
         return 0
         ;;
       *)
