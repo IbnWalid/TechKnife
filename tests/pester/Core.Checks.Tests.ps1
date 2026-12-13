@@ -224,6 +224,21 @@ Describe 'New-TKReport -Checks' {
         $txt | Should -Match '1\. Vider TEMP\.'
     }
 
+    It 'plusieurs modules (bilan rapide) : colonne Module dans le détail ; un seul module : pas de colonne' {
+        $a = New-TKCheck -Id 'm1' -Category 'Réseau' -Name 'Passerelle' -Status OK -Finding 'Répond.'
+        $a.Module = 'Réseau approfondi'
+        $b = New-TKCheck -Id 'm2' -Category 'Stockage' -Name 'Espace' -Status OK -Finding 'Suffisant.'
+        $b.Module = 'Stockage et santé des disques'
+        $f = New-TKReport -Title 'Bilan multi' -Checks @($a, $b) -Format Both -OutputDirectory $script:Sortie
+        $html = [System.IO.File]::ReadAllText(($f | Where-Object { $_.Extension -eq '.html' }).FullName)
+        $html | Should -Match '<th>Module</th>'
+        [System.Net.WebUtility]::HtmlDecode($html) | Should -Match '<td>Stockage et santé des disques</td>'
+        $txt = [System.IO.File]::ReadAllText(($f | Where-Object { $_.Extension -eq '.txt' }).FullName)
+        $txt | Should -Match 'Suffisant\. \(Stockage et santé des disques - Stockage\)'
+        $f = New-TKReport -Title 'Bilan simple' -Checks @($a) -Format Html -OutputDirectory $script:Sortie
+        [System.IO.File]::ReadAllText($f.FullName) | Should -Not -Match '<th>Module</th>'
+    }
+
     It 'résumé rassurant quand tout est OK' {
         $f = New-TKReport -Title 'Tout va bien' -Checks @($script:Checks[0]) -Format Txt -OutputDirectory $script:Sortie
         [System.IO.File]::ReadAllText($f.FullName) | Should -Match 'aucun point critique ni à surveiller'
