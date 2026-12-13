@@ -2,3 +2,5 @@
 # Aucune règle n'est désactivée globalement : une exception se justifie
 # au cas par cas, par une directive commentée juste au-dessus de la ligne.
 external-sources=true
+# Les directives « source= » sont relatives au dossier du script analysé.
+source-path=SCRIPTDIR
