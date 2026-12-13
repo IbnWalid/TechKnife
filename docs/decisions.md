@@ -7,3 +7,9 @@ Chaque entrée : Pourquoi / Alternatives / Compromis.
 - **Pourquoi** : une seule version de Pester (6.3.0) partout, en local WSL, sous Windows et en CI ; l'import se fait toujours avec `-MinimumVersion 6.0` pour ne jamais charger le Pester 3.4 livré avec Windows.
 - **Alternatives** : Pester 5 (plus répandu, mais deux versions majeures à maintenir à terme) ; Pester 3.4 intégré à Windows (obsolète, syntaxe différente, sans `New-PesterConfiguration`).
 - **Compromis** : Pester 6 doit être installé en portée utilisateur sur chaque poste Windows de test ; `tools/test-windows.sh` le vérifie et s'arrête avec un message clair s'il manque.
+
+## DEC-011 — Scripts tools/ partagés entre local et CI
+
+- **Pourquoi** : une seule source de vérité ; chaque job CI appelle `tools/check.sh <étape>`, `tools/Invoke-Lint.ps1` ou `tools/Invoke-Tests.ps1`, donc un échec CI se rejoue à l'identique en local.
+- **Alternatives** : logique de test écrite dans le YAML (dupliquée, impossible à lancer hors GitHub) ; actions toutes faites du Marketplace (dépendances tierces de plus, comportement opaque).
+- **Compromis** : le YAML ne garde que l'installation des outils (versions épinglées) ; les scripts tools/ doivent rester compatibles Linux, Windows PowerShell 5.1 et PowerShell 7.
