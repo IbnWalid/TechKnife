@@ -318,11 +318,169 @@ function Write-TKIntervention {
     }
 }
 
+function Export-TKIntervention {
+    <#
+    .SYNOPSIS
+        Produit le résumé lisible du journal d'intervention d'une session.
+    .DESCRIPTION
+        Lit logs/intervention-<SessionId>.jsonl et écrit un résumé en français pour le
+        client, en texte ou en HTML autonome (sans script ni ressource externe), dans
+        l'ordre : ce qui a été consulté, ce qui a été modifié, ce qui a été seulement simulé.
+    .PARAMETER SessionId
+        Identifiant de session (format AAAAMMJJ-HHMMSS-xxxxxx).
+    .PARAMETER Format
+        Txt ou Html.
+    .PARAMETER LogDir
+        Dossier des journaux. Par défaut : celui de la session initialisée.
+    .PARAMETER OutputDirectory
+        Dossier de sortie. Par défaut : le dossier des rapports de la session initialisée.
+    .OUTPUTS
+        System.IO.FileInfo du résumé produit.
+    .EXAMPLE
+        Export-TKIntervention -SessionId $environnement.SessionId -Format Html
+    #>
+    [CmdletBinding()]
+    [OutputType([System.IO.FileInfo])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidatePattern('^\d{8}-\d{6}-[0-9a-f]{6}$')]
+        [string] $SessionId,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Txt', 'Html')]
+        [string] $Format,
+
+        [string] $LogDir,
+
+        [string] $OutputDirectory
+    )
+
+    if (-not $LogDir -and $script:TKEnvironnement) {
+        $LogDir = $script:TKEnvironnement.LogDir
+    }
+    if (-not $OutputDirectory -and $script:TKEnvironnement) {
+        $OutputDirectory = $script:TKEnvironnement.ReportDir
+    }
+    if (-not $LogDir -or -not $OutputDirectory) {
+        throw 'Dossiers inconnus : initialisez l''environnement (Initialize-TKEnvironment) ou précisez -LogDir et -OutputDirectory.'
+    }
+
+    $source = Join-Path $LogDir ('intervention-' + $SessionId + '.jsonl')
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+        Write-Error -Message "Journal d'intervention introuvable : $source"
+        return
+    }
+
+    $entrees = @()
+    foreach ($ligne in [System.IO.File]::ReadAllLines($source, $script:TKUtf8SansBom)) {
+        if (-not $ligne.Trim()) {
+            continue
+        }
+        try {
+            $entrees += ($ligne | ConvertFrom-Json)
+        }
+        catch {
+            Write-Verbose -Message "Ligne ignorée (JSON invalide) : $ligne"
+        }
+    }
+
+    $categories = @(
+        @{ Type = 'Consultation'; Titre = 'Ce qui a été consulté' },
+        @{ Type = 'Modification'; Titre = 'Ce qui a été modifié' },
+        @{ Type = 'Simulation'; Titre = 'Ce qui a été seulement simulé' }
+    )
+    $machine = [System.Environment]::MachineName
+    $utilisateur = [System.Environment]::UserName
+    if ($entrees.Count -gt 0) {
+        $machine = [string] $entrees[0].machine
+        $utilisateur = [string] $entrees[0].utilisateur
+    }
+    $date = Get-Date -Format 'dd/MM/yyyy HH:mm'
+
+    # Heure HH:mm:ss : ConvertFrom-Json renvoie une chaîne en 5.1, un DateTime en 7.
+    $heureDe = {
+        param($Valeur)
+        if ($Valeur -is [datetime]) {
+            return $Valeur.ToString('HH:mm:ss')
+        }
+        $texte = [string] $Valeur
+        if ($texte.Length -ge 19) {
+            return $texte.Substring(11, 8)
+        }
+        return $texte
+    }
+
+    if ($Format -eq 'Txt') {
+        $lignes = New-Object -TypeName System.Collections.Generic.List[string]
+        $lignes.Add('Journal d''intervention TechKnife')
+        $lignes.Add("Machine : $machine - Utilisateur : $utilisateur")
+        $lignes.Add("Session : $SessionId - Résumé établi le $date")
+        foreach ($categorie in $categories) {
+            $lignes.Add('')
+            $lignes.Add($categorie.Titre)
+            $lignes.Add(('-' * $categorie.Titre.Length))
+            $selection = @($entrees | Where-Object { $_.type -eq $categorie.Type })
+            if ($selection.Count -eq 0) {
+                $lignes.Add('Rien.')
+            }
+            foreach ($e in $selection) {
+                $heure = & $heureDe $e.horodatage
+                $lignes.Add("- $heure : $($e.action) - $($e.cible) - $($e.resultat) ($($e.module))")
+            }
+        }
+        $contenu = ($lignes -join [System.Environment]::NewLine) + [System.Environment]::NewLine
+        $sortie = Join-Path $OutputDirectory ('intervention-' + $SessionId + '.txt')
+    }
+    else {
+        $enc = { param($Texte) [System.Net.WebUtility]::HtmlEncode([string] $Texte) }
+        $sb = New-Object -TypeName System.Text.StringBuilder
+        $null = $sb.AppendLine('<!DOCTYPE html>')
+        $null = $sb.AppendLine('<html lang="fr"><head><meta charset="utf-8">')
+        $null = $sb.AppendLine('<title>Journal d''intervention TechKnife</title>')
+        $null = $sb.AppendLine('<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:900px;margin:2em auto;color:#222}' +
+            'h1{font-size:1.5em}h2{font-size:1.15em;border-bottom:1px solid #999;margin-top:1.6em}' +
+            'table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}' +
+            '.meta{color:#555}@media print{body{margin:0}}</style>')
+        $null = $sb.AppendLine('</head><body>')
+        $null = $sb.AppendLine('<h1>Journal d''intervention TechKnife</h1>')
+        $null = $sb.AppendLine('<p class="meta">Machine : ' + (& $enc $machine) + ' - Utilisateur : ' + (& $enc $utilisateur) +
+            '<br>Session : ' + (& $enc $SessionId) + ' - Résumé établi le ' + (& $enc $date) + '</p>')
+        foreach ($categorie in $categories) {
+            # Titres : constantes du code, sans donnée externe (HtmlEncode transformerait les accents en entités).
+            $null = $sb.AppendLine('<h2>' + $categorie.Titre + '</h2>')
+            $selection = @($entrees | Where-Object { $_.type -eq $categorie.Type })
+            if ($selection.Count -eq 0) {
+                $null = $sb.AppendLine('<p>Rien.</p>')
+                continue
+            }
+            $null = $sb.AppendLine('<table><tr><th>Heure</th><th>Action</th><th>Cible</th><th>Résultat</th><th>Module</th></tr>')
+            foreach ($e in $selection) {
+                $heure = & $heureDe $e.horodatage
+                $null = $sb.AppendLine('<tr><td>' + (& $enc $heure) + '</td><td>' + (& $enc $e.action) + '</td><td>' +
+                    (& $enc $e.cible) + '</td><td>' + (& $enc $e.resultat) + '</td><td>' + (& $enc $e.module) + '</td></tr>')
+            }
+            $null = $sb.AppendLine('</table>')
+        }
+        $null = $sb.AppendLine('</body></html>')
+        $contenu = $sb.ToString()
+        $sortie = Join-Path $OutputDirectory ('intervention-' + $SessionId + '.html')
+    }
+
+    if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
+    }
+    # UTF-8 avec BOM : affichage correct des accents dans les éditeurs Windows anciens.
+    $utf8AvecBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true
+    [System.IO.File]::WriteAllText($sortie, $contenu, $utf8AvecBom)
+    return (Get-Item -LiteralPath $sortie)
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
     'Initialize-TKEnvironment',
     'Write-TKConsole',
     'Write-TKLog',
-    'Write-TKIntervention'
+    'Write-TKIntervention',
+    'Export-TKIntervention'
 )
