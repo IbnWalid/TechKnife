@@ -20,6 +20,8 @@
     ChargeParCpuCritiquePct            = 200
     # Période d'analyse des journaux d'événements.
     EvenementsJours                    = 7
+    # Dépassements de délai DNS (DNS Client 1014) au-delà desquels on alerte.
+    DnsDelaisAttention                 = 5
     # Âge du dernier correctif installé.
     MiseAJourAttentionJours            = 35
     MiseAJourCritiqueJours             = 60
@@ -31,6 +33,8 @@
     # Décalage d'heure avec la source de temps (Kerberos tolère 5 minutes par défaut).
     DecalageHeureAttentionSec          = 60
     DecalageHeureCritiqueSec           = 300
+    # Stratégies de groupe : dernière application réussie trop ancienne (jours).
+    StrategiesAttentionJours           = 7
     # Signal Wi-Fi (qualité en %).
     WifiSignalAttentionPct             = 50
     WifiSignalCritiquePct              = 30

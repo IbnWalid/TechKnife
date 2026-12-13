@@ -170,6 +170,21 @@ Describe 'Invoke-TKDiagnostic' {
         Should -Invoke -ModuleName TechKnife.Core Write-TKCheckText -ParameterFilter { $Text -match '1 critique' } -Times 1 -Exactly
     }
 
+    It 'lancé par le launcher (TK_LAUNCHER=1) : le récapitulatif est laissé au launcher' {
+        $ancien = $env:TK_LAUNCHER
+        $env:TK_LAUNCHER = '1'
+        try {
+            $null = Invoke-TKDiagnostic -Title 'Diag launcher' -ModuleId 'Get-TKL' -Root $script:RacineDiag -Report None -NoProgress -Checks @(
+                { New-TKCheck -Id 't1' -Category 'Test' -Name 'Un' -Status OK -Finding 'ok' }
+            )
+        }
+        finally {
+            $env:TK_LAUNCHER = $ancien
+        }
+        Should -Invoke -ModuleName TechKnife.Core Write-TKCheckText -ParameterFilter { $Text -match 'Bilan :' } -Times 0 -Exactly
+        Should -Invoke -ModuleName TechKnife.Core Write-TKCheckText -ParameterFilter { $Text -match '\[ OK \]' } -Times 1 -Exactly
+    }
+
     It 'utilise TK_MODULE_ID transmis par le launcher' {
         $ancien = $env:TK_MODULE_ID
         $env:TK_MODULE_ID = 'Id-Launcher'

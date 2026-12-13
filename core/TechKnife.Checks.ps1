@@ -109,8 +109,9 @@ function Invoke-TKChecks {
     .SYNOPSIS
         Exécute une liste de vérifications, chacune isolée dans son propre try/catch.
     .DESCRIPTION
-        Chaque élément est un scriptblock, ou une table @{ Id; Category; Name; Script }
-        (forme recommandée : l'Id et le nom restent connus si la vérification plante).
+        Chaque élément est un scriptblock, ou une table @{ Id; Category; Name; Script;
+        Arguments } (forme recommandée : l'Id et le nom restent connus si la vérification
+        plante ; Arguments est passé au scriptblock, sans fermeture lexicale).
         Une vérification qui plante, ou qui ne produit qu'une erreur, devient NonVerifie
         avec la raison, sans erreur rouge à l'écran et sans casser les suivantes.
         Chaque résultat est inscrit au journal d'intervention comme « Consultation ».
@@ -146,7 +147,9 @@ function Invoke-TKChecks {
         $categorie = 'Général'
         $nom = 'Vérification ' + ($i + 1)
         $script = $element
+        $arguments = @()
         if ($element -is [System.Collections.IDictionary]) {
+            if ($element.Arguments) { $arguments = @($element.Arguments) }
             if ($element.Id) { $id = [string] $element.Id }
             if ($element.Category) { $categorie = [string] $element.Category }
             if ($element.Name) { $nom = [string] $element.Name }
@@ -164,7 +167,7 @@ function Invoke-TKChecks {
         else {
             try {
                 # 2>&1 : les erreurs non bloquantes deviennent des objets, jamais du rouge à l'écran.
-                $sortie = @(& $script 2>&1)
+                $sortie = @(& $script @arguments 2>&1)
                 $erreurs = @($sortie | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
                 $produits = @($sortie | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
                 foreach ($erreur in $erreurs) {

@@ -1418,6 +1418,112 @@ function Invoke-TKFallbackCleanup {
     return $true
 }
 
+function Get-TKPendingReboot {
+    <#
+    .SYNOPSIS
+        Indique pourquoi Windows attend un redémarrage (lecture seule du registre et de SCCM).
+    .DESCRIPTION
+        Renvoie la liste des sources trouvées (vide si aucun redémarrage n'est attendu) :
+          CBS          : composants Windows (Component Based Servicing\RebootPending)
+          WindowsUpdate : Windows Update (Auto Update\RebootRequired)
+          FileRename   : fichiers à remplacer au démarrage (PendingFileRenameOperations),
+                         souvent laissés par un simple programme d'installation
+          SCCM         : client Configuration Manager, s'il est installé
+        Hors Windows : liste vide.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+
+    if (-not (Test-TKIsWindows)) {
+        return @()
+    }
+    $sources = @()
+    if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') {
+        $sources += 'CBS'
+    }
+    if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') {
+        $sources += 'WindowsUpdate'
+    }
+    $renommages = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name 'PendingFileRenameOperations' -ErrorAction SilentlyContinue
+    if ($renommages -and @($renommages.PendingFileRenameOperations | Where-Object { $_ }).Count -gt 0) {
+        $sources += 'FileRename'
+    }
+    try {
+        $sccm = Invoke-CimMethod -Namespace 'root\ccm\ClientSDK' -ClassName 'CCM_ClientUtilities' -MethodName 'DetermineIfRebootPending' -ErrorAction Stop
+        if ($sccm -and ($sccm.RebootPending -or $sccm.IsHardRebootPending)) {
+            $sources += 'SCCM'
+        }
+    }
+    catch {
+        Write-TKLog -Level Debug -Message "Client SCCM absent ou illisible : $($_.Exception.Message)" -NoConsole
+    }
+    return $sources
+}
+
+function Get-TKBitLockerState {
+    <#
+    .SYNOPSIS
+        État BitLocker de volumes (lecture seule) : Drive, Code, Label, Detail.
+    .DESCRIPTION
+        Avec droits administrateur : Get-BitLockerVolume (Code 1 si protection active,
+        2 si entièrement déchiffré, -1 sinon, avec le détail). Sans droits : propriété
+        « System.Volume.BitLockerProtection » de l'Explorateur, lisible par tout utilisateur
+        (1 activé, 2 désactivé, 3 chiffrement en cours, 4 déchiffrement en cours,
+        5 protection suspendue, 6 activé et verrouillé, 0 non chiffrable).
+    .PARAMETER Drive
+        Lettres des volumes, ex. 'C:'.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]] $Drive
+    )
+
+    $libelles = @{
+        0 = 'non chiffrable'; 1 = 'activé'; 2 = 'désactivé'; 3 = 'chiffrement en cours'
+        4 = 'déchiffrement en cours'; 5 = 'protection suspendue'; 6 = 'activé (verrouillé)'
+    }
+    $etats = @()
+    if ((Test-TKAdmin) -and (Get-Command -Name Get-BitLockerVolume -ErrorAction SilentlyContinue)) {
+        foreach ($v in @(Get-BitLockerVolume -MountPoint $Drive -ErrorAction Stop)) {
+            $code = -1
+            if ([string] $v.ProtectionStatus -eq 'On') { $code = 1 } elseif ([string] $v.VolumeStatus -eq 'FullyDecrypted') { $code = 2 }
+            $etats += [pscustomobject]@{ Drive = [string] $v.MountPoint; Code = $code; Detail = "$($v.VolumeStatus), protection $($v.ProtectionStatus)" }
+        }
+    }
+    else {
+        $shell = New-Object -ComObject Shell.Application
+        foreach ($lecteur in $Drive) {
+            $valeur = $shell.NameSpace($lecteur + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection')
+            $code = -1
+            if ($null -ne $valeur) { $code = [int] $valeur }
+            $etats += [pscustomobject]@{ Drive = $lecteur; Code = $code; Detail = '' }
+        }
+    }
+    foreach ($e in $etats) {
+        $libelle = $libelles[[int] $e.Code]
+        if (-not $libelle) { $libelle = 'inconnu' }
+        if ($e.Detail) { $libelle = "$libelle ($($e.Detail))" }
+        $e | Add-Member -NotePropertyName Label -NotePropertyValue $libelle -PassThru
+    }
+}
+
+function Test-TKLaptop {
+    <#
+    .SYNOPSIS
+        $true si la machine a une batterie (portable ou tablette). Hors Windows : $false.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    if (-not (Test-TKIsWindows)) {
+        return $false
+    }
+    return (@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0)
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -1455,5 +1561,8 @@ Export-ModuleMember -Function @(
     'Test-TKQuickScanModule',
     'Format-TKQuickScanTable',
     'Get-TKModuleResults',
-    'Invoke-TKDiagnostic'
+    'Invoke-TKDiagnostic',
+    'Get-TKPendingReboot',
+    'Get-TKBitLockerState',
+    'Test-TKLaptop'
 )

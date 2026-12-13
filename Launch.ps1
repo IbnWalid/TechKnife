@@ -22,7 +22,8 @@
       TK_MODULE      nom du module (pour le journal d'intervention) ;
       TK_MODULE_ID   identifiant du module (nom du fichier sans extension) ;
       TK_DRY_RUN     1 si la simulation est active, sinon 0 ;
-      TK_QUICKSCAN   1 pendant le bilan rapide (le module n'affiche que son récapitulatif).
+      TK_QUICKSCAN   1 pendant le bilan rapide (le module n'affiche que son récapitulatif) ;
+      TK_LAUNCHER    1 : le launcher affiche lui-même le récapitulatif du module.
 .PARAMETER List
     Affiche la liste des modules disponibles puis quitte.
 .PARAMETER Module
@@ -184,6 +185,7 @@ function Invoke-TKModule {
         TK_MODULE_ID  = $Info.Id
         TK_DRY_RUN    = '0'
         TK_QUICKSCAN  = '0'
+        TK_LAUNCHER   = '1'
     }
     if ($DryRun) {
         $variables.TK_DRY_RUN = '1'

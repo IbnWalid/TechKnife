@@ -111,6 +111,15 @@ setup() {
   [ -f "$(cat "$sidecar")" ]
 }
 
+@test "lancé par le launcher (TK_LAUNCHER=1) : rapport écrit, récapitulatif laissé au launcher" {
+  export TK_LAUNCHER=1
+  tk_diagnostic_begin "Test" > /dev/null
+  tk_check a OK "Bien" "" "" > /dev/null
+  run tk_diagnostic_end "Test" txt
+  [[ "$output" != *"Bilan :"* ]]
+  [ -f "${TK_LOG_DIR}/resultats-tk-test-${TK_SESSION_ID}.rapport" ]
+}
+
 @test "tk_diagnostic_begin efface les résultats d'un lancement précédent" {
   tk_check a OK "ancien" "" "" > /dev/null
   tk_diagnostic_begin "Test" > /dev/null
