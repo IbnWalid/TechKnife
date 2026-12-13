@@ -8,6 +8,8 @@ $script:TKEnvironnement = $null
 $script:TKUtf8SansBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
 # Moteur de vérifications (New-TKCheck, Invoke-TKChecks...) : fichier séparé, même module.
 . (Join-Path $PSScriptRoot 'TechKnife.Checks.ps1')
+# Interface en ligne de commande et lanceur commun des diagnostics.
+. (Join-Path $PSScriptRoot 'TechKnife.Interface.ps1')
 
 function Test-TKIsWindows {
     <#
@@ -1444,5 +1446,13 @@ Export-ModuleMember -Function @(
     'Get-TKThreshold',
     'Save-TKCheckResults',
     'Read-TKCheckResults',
-    'Get-TKExecutiveSummary'
+    'Get-TKExecutiveSummary',
+    'Get-TKHostInfo',
+    'Format-TKBanner',
+    'Format-TKMenu',
+    'Write-TKLines',
+    'Test-TKQuickScanModule',
+    'Format-TKQuickScanTable',
+    'Get-TKModuleResults',
+    'Invoke-TKDiagnostic'
 )
