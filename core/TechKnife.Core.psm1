@@ -855,6 +855,254 @@ function Invoke-TKAction {
     return $resultat
 }
 
+function New-TKReport {
+    <#
+    .SYNOPSIS
+        Produit un rapport TechKnife en HTML autonome et/ou en texte.
+    .DESCRIPTION
+        Chaque section est une table de hachage @{ Title; Summary; Data; Status } :
+        Summary est une phrase compréhensible par un dirigeant de PME ; Data peut être
+        un texte, un dictionnaire (tableau clé/valeur), un objet ou une liste d'objets
+        (tableau) ; Status vaut OK, Attention ou Critique.
+        Le HTML est sobre et imprimable : CSS intégré, aucun JavaScript ni ressource
+        externe, toutes les valeurs échappées. L'en-tête indique la machine, la date,
+        la version de TechKnife et la session ; le pied de page renvoie vers le journal
+        d'intervention. Les noms de fichiers sont compatibles FAT32.
+    .PARAMETER Title
+        Titre du rapport.
+    .PARAMETER Sections
+        Tableau de sections (voir la description).
+    .PARAMETER Format
+        Html, Txt ou Both.
+    .PARAMETER OutputDirectory
+        Dossier de sortie. Par défaut : le dossier des rapports de la session.
+    .OUTPUTS
+        System.IO.FileInfo pour chaque fichier créé.
+    .EXAMPLE
+        New-TKReport -Title 'Fiche système' -Sections $sections -Format Both
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    [OutputType([System.IO.FileInfo])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Title,
+
+        [Parameter(Mandatory = $true)]
+        [hashtable[]] $Sections,
+
+        [ValidateSet('Html', 'Txt', 'Both')]
+        [string] $Format = 'Html',
+
+        [string] $OutputDirectory
+    )
+
+    $statuts = @{
+        OK        = @{ Classe = 'ok'; Libelle = 'OK' }
+        Attention = @{ Classe = 'attention'; Libelle = 'ATTENTION' }
+        Critique  = @{ Classe = 'critique'; Libelle = 'CRITIQUE' }
+    }
+    foreach ($section in $Sections) {
+        if (-not $section.Title) {
+            throw 'Section sans Title.'
+        }
+        if (-not $section.Status -or -not $statuts.ContainsKey([string] $section.Status)) {
+            throw "Status invalide pour la section « $($section.Title) » : « $($section.Status) » (attendu OK, Attention ou Critique)."
+        }
+    }
+
+    if (-not $OutputDirectory) {
+        if (-not $script:TKEnvironnement) {
+            throw 'Dossier de sortie inconnu : initialisez l''environnement (Initialize-TKEnvironment) ou précisez -OutputDirectory.'
+        }
+        $OutputDirectory = $script:TKEnvironnement.ReportDir
+    }
+    if (-not $PSCmdlet.ShouldProcess($OutputDirectory, "Créer le rapport « $Title »")) {
+        return
+    }
+    if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
+    }
+
+    $session = $null
+    if ($script:TKEnvironnement) {
+        $session = $script:TKEnvironnement.SessionId
+    }
+    $suffixe = $session
+    if (-not $suffixe) {
+        $suffixe = Get-Date -Format 'yyyyMMdd-HHmmss'
+    }
+
+    # Nom de fichier FAT32 : sans accents, minuscules, lettres, chiffres et tirets seulement.
+    $decompose = $Title.Normalize([System.Text.NormalizationForm]::FormD)
+    $sansAccents = -join ($decompose.ToCharArray() | Where-Object {
+            [System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne [System.Globalization.UnicodeCategory]::NonSpacingMark
+        })
+    $slug = ($sansAccents.ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    if ($slug.Length -gt 50) {
+        $slug = $slug.Substring(0, 50).Trim('-')
+    }
+    if (-not $slug) {
+        $slug = 'rapport'
+    }
+    $base = 'rapport-' + $slug + '-' + $suffixe
+
+    $machine = [System.Environment]::MachineName
+    $date = Get-Date -Format 'dd/MM/yyyy HH:mm'
+    $version = $script:TKVersion
+    $sessionAffichee = $session
+    if (-not $sessionAffichee) {
+        $sessionAffichee = '(aucune)'
+    }
+
+    # Convertit Data en lignes de tableau : @{ Colonnes = @(...); Lignes = @(@(...)) } ou un texte.
+    $normaliser = {
+        param($Donnees)
+        if ($null -eq $Donnees) {
+            return $null
+        }
+        if ($Donnees -is [string] -or $Donnees -is [System.ValueType]) {
+            return [string] $Donnees
+        }
+        if ($Donnees -is [System.Collections.IDictionary]) {
+            $lignes = @()
+            foreach ($cle in $Donnees.Keys) {
+                $lignes += , @([string] $cle, [string] $Donnees[$cle])
+            }
+            return @{ Colonnes = @('Élément', 'Valeur'); Lignes = $lignes; Cle = $true }
+        }
+        $elements = @($Donnees)
+        if ($elements.Count -eq 0) {
+            return $null
+        }
+        $premier = $elements[0]
+        if ($premier -is [string] -or $premier -is [System.ValueType]) {
+            return @{ Colonnes = @('Valeur'); Lignes = @($elements | ForEach-Object { , @([string] $_) }); Cle = $false }
+        }
+        $colonnes = @($premier.PSObject.Properties | ForEach-Object { $_.Name })
+        $lignes = @()
+        foreach ($element in $elements) {
+            $valeurs = @()
+            foreach ($colonne in $colonnes) {
+                $valeurs += [string] $element.$colonne
+            }
+            $lignes += , $valeurs
+        }
+        return @{ Colonnes = $colonnes; Lignes = $lignes; Cle = $false }
+    }
+
+    $comptes = @{ OK = 0; Attention = 0; Critique = 0 }
+    foreach ($section in $Sections) {
+        $comptes[[string] $section.Status]++
+    }
+    $bilan = "$($comptes.OK) OK, $($comptes.Attention) à surveiller, $($comptes.Critique) critique(s)"
+    $utf8AvecBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true
+    $fichiers = @()
+
+    if ($Format -eq 'Html' -or $Format -eq 'Both') {
+        $enc = { param($Texte) [System.Net.WebUtility]::HtmlEncode([string] $Texte) }
+        $sb = New-Object -TypeName System.Text.StringBuilder
+        $null = $sb.AppendLine('<!DOCTYPE html>')
+        $null = $sb.AppendLine('<html lang="fr"><head><meta charset="utf-8">')
+        $null = $sb.AppendLine('<title>' + (& $enc $Title) + '</title>')
+        $null = $sb.AppendLine('<style>' +
+            'body{font-family:Segoe UI,Arial,sans-serif;max-width:960px;margin:2em auto;color:#222;line-height:1.4}' +
+            'header{border-bottom:2px solid #333;margin-bottom:1em}h1{font-size:1.6em;margin:.2em 0}' +
+            '.meta{color:#555;font-size:.9em}section{margin:1.2em 0;page-break-inside:avoid}' +
+            'h2{font-size:1.2em;margin:.2em 0}.resume{font-weight:600}' +
+            'table{border-collapse:collapse;width:100%;margin:.4em 0}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}' +
+            'th{background:#f2f2f2}.statut{display:inline-block;padding:1px 8px;border:1px solid;border-radius:3px;font-size:.85em;font-weight:700}' +
+            '.ok{color:#1e6b1e}.attention{color:#8a5a00}.critique{color:#a01818}' +
+            'footer{border-top:1px solid #999;margin-top:2em;padding-top:.5em;color:#555;font-size:.9em}' +
+            '@media print{body{margin:0;max-width:none}}' +
+            '</style>')
+        $null = $sb.AppendLine('</head><body>')
+        $null = $sb.AppendLine('<header><h1>' + (& $enc $Title) + '</h1>')
+        $null = $sb.AppendLine('<p class="meta">Machine : ' + (& $enc $machine) + ' - Date : ' + (& $enc $date) +
+            ' - TechKnife ' + (& $enc $version) + ' - Session : ' + (& $enc $sessionAffichee) + '</p>')
+        $null = $sb.AppendLine('<p>Bilan : ' + (& $enc $bilan) + '.</p></header>')
+        foreach ($section in $Sections) {
+            $statut = $statuts[[string] $section.Status]
+            $null = $sb.AppendLine('<section>')
+            $null = $sb.AppendLine('<h2><span class="statut ' + $statut.Classe + '">' + $statut.Libelle + '</span> ' + (& $enc $section.Title) + '</h2>')
+            if ($section.Summary) {
+                $null = $sb.AppendLine('<p class="resume">' + (& $enc $section.Summary) + '</p>')
+            }
+            $donnees = & $normaliser $section.Data
+            if ($donnees -is [string]) {
+                $null = $sb.AppendLine('<p>' + (& $enc $donnees) + '</p>')
+            }
+            elseif ($donnees) {
+                $null = $sb.Append('<table><tr>')
+                foreach ($colonne in $donnees.Colonnes) {
+                    $null = $sb.Append('<th>' + (& $enc $colonne) + '</th>')
+                }
+                $null = $sb.AppendLine('</tr>')
+                foreach ($ligne in $donnees.Lignes) {
+                    $null = $sb.Append('<tr>')
+                    foreach ($valeur in $ligne) {
+                        $null = $sb.Append('<td>' + (& $enc $valeur) + '</td>')
+                    }
+                    $null = $sb.AppendLine('</tr>')
+                }
+                $null = $sb.AppendLine('</table>')
+            }
+            $null = $sb.AppendLine('</section>')
+        }
+        if ($session) {
+            $journal = 'intervention-' + $session + '.html'
+            $null = $sb.AppendLine('<footer>Ce qui a été consulté, modifié ou simulé pendant cette session : voir le journal d''intervention <a href="' +
+                (& $enc $journal) + '">' + (& $enc $journal) + '</a> (même dossier).</footer>')
+        }
+        else {
+            $null = $sb.AppendLine('<footer>Journal d''intervention : non disponible (session non initialisée).</footer>')
+        }
+        $null = $sb.AppendLine('</body></html>')
+        $cheminHtml = Join-Path $OutputDirectory ($base + '.html')
+        [System.IO.File]::WriteAllText($cheminHtml, $sb.ToString(), $utf8AvecBom)
+        $fichiers += Get-Item -LiteralPath $cheminHtml
+    }
+
+    if ($Format -eq 'Txt' -or $Format -eq 'Both') {
+        $lignesTxt = New-Object -TypeName System.Collections.Generic.List[string]
+        $lignesTxt.Add($Title)
+        $lignesTxt.Add(('=' * $Title.Length))
+        $lignesTxt.Add("Machine : $machine - Date : $date - TechKnife $version - Session : $sessionAffichee")
+        $lignesTxt.Add("Bilan : $bilan.")
+        foreach ($section in $Sections) {
+            $statut = $statuts[[string] $section.Status]
+            $lignesTxt.Add('')
+            $lignesTxt.Add('[' + $statut.Libelle + '] ' + $section.Title)
+            if ($section.Summary) {
+                $lignesTxt.Add([string] $section.Summary)
+            }
+            $donnees = & $normaliser $section.Data
+            if ($donnees -is [string]) {
+                $lignesTxt.Add('  ' + $donnees)
+            }
+            elseif ($donnees -and $donnees.Cle) {
+                foreach ($ligne in $donnees.Lignes) {
+                    $lignesTxt.Add('  ' + $ligne[0] + ' : ' + $ligne[1])
+                }
+            }
+            elseif ($donnees) {
+                $lignesTxt.Add('  ' + ($donnees.Colonnes -join ' | '))
+                foreach ($ligne in $donnees.Lignes) {
+                    $lignesTxt.Add('  ' + ($ligne -join ' | '))
+                }
+            }
+        }
+        $lignesTxt.Add('')
+        if ($session) {
+            $lignesTxt.Add("Journal d'intervention : intervention-$session.txt ou .html (même dossier).")
+        }
+        $cheminTxt = Join-Path $OutputDirectory ($base + '.txt')
+        [System.IO.File]::WriteAllText($cheminTxt, (($lignesTxt -join [System.Environment]::NewLine) + [System.Environment]::NewLine), $utf8AvecBom)
+        $fichiers += Get-Item -LiteralPath $cheminTxt
+    }
+
+    return $fichiers
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -868,5 +1116,6 @@ Export-ModuleMember -Function @(
     'Test-TKInteractive',
     'Read-TKHost',
     'Confirm-TKAction',
-    'Invoke-TKAction'
+    'Invoke-TKAction',
+    'New-TKReport'
 )
