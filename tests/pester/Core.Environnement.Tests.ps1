@@ -326,3 +326,38 @@ Describe 'Invoke-TKFallbackCleanup' {
         Test-Path -LiteralPath $autre | Should -BeTrue
     }
 }
+
+Describe 'Get-TKPendingReboot' {
+    BeforeAll {
+        . (Join-Path (Join-Path $PSScriptRoot 'Helpers') 'Stubs.ps1')
+    }
+
+    BeforeEach {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $true }
+        Mock -ModuleName TechKnife.Core Test-Path { $false }
+        Mock -ModuleName TechKnife.Core Get-ItemProperty { $null }
+        Mock -ModuleName TechKnife.Core Invoke-CimMethod { throw 'Espace de noms invalide' }
+    }
+
+    It 'aucune source : liste vide' {
+        @(Get-TKPendingReboot).Count | Should -Be 0
+    }
+
+    It 'détecte CBS, Windows Update, renommages de fichiers et SCCM' {
+        Mock -ModuleName TechKnife.Core Test-Path { $true }
+        Mock -ModuleName TechKnife.Core Get-ItemProperty { [pscustomobject]@{ PendingFileRenameOperations = @('\??\C:\a.tmp', '') } }
+        Mock -ModuleName TechKnife.Core Invoke-CimMethod { [pscustomobject]@{ RebootPending = $true; IsHardRebootPending = $false } }
+        Get-TKPendingReboot | Should -Be @('CBS', 'WindowsUpdate', 'FileRename', 'SCCM')
+    }
+
+    It 'une liste de renommages vide ne compte pas' {
+        Mock -ModuleName TechKnife.Core Get-ItemProperty { [pscustomobject]@{ PendingFileRenameOperations = @('', '') } }
+        @(Get-TKPendingReboot).Count | Should -Be 0
+    }
+
+    It 'hors Windows : liste vide, rien n''est lu' {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $false }
+        @(Get-TKPendingReboot).Count | Should -Be 0
+        Should -Invoke -ModuleName TechKnife.Core Test-Path -Times 0 -Exactly
+    }
+}

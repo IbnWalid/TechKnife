@@ -1418,6 +1418,49 @@ function Invoke-TKFallbackCleanup {
     return $true
 }
 
+function Get-TKPendingReboot {
+    <#
+    .SYNOPSIS
+        Indique pourquoi Windows attend un redémarrage (lecture seule du registre et de SCCM).
+    .DESCRIPTION
+        Renvoie la liste des sources trouvées (vide si aucun redémarrage n'est attendu) :
+          CBS          : composants Windows (Component Based Servicing\RebootPending)
+          WindowsUpdate : Windows Update (Auto Update\RebootRequired)
+          FileRename   : fichiers à remplacer au démarrage (PendingFileRenameOperations),
+                         souvent laissés par un simple programme d'installation
+          SCCM         : client Configuration Manager, s'il est installé
+        Hors Windows : liste vide.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+
+    if (-not (Test-TKIsWindows)) {
+        return @()
+    }
+    $sources = @()
+    if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') {
+        $sources += 'CBS'
+    }
+    if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') {
+        $sources += 'WindowsUpdate'
+    }
+    $renommages = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name 'PendingFileRenameOperations' -ErrorAction SilentlyContinue
+    if ($renommages -and @($renommages.PendingFileRenameOperations | Where-Object { $_ }).Count -gt 0) {
+        $sources += 'FileRename'
+    }
+    try {
+        $sccm = Invoke-CimMethod -Namespace 'root\ccm\ClientSDK' -ClassName 'CCM_ClientUtilities' -MethodName 'DetermineIfRebootPending' -ErrorAction Stop
+        if ($sccm -and ($sccm.RebootPending -or $sccm.IsHardRebootPending)) {
+            $sources += 'SCCM'
+        }
+    }
+    catch {
+        Write-TKLog -Level Debug -Message "Client SCCM absent ou illisible : $($_.Exception.Message)" -NoConsole
+    }
+    return $sources
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -1455,5 +1498,6 @@ Export-ModuleMember -Function @(
     'Test-TKQuickScanModule',
     'Format-TKQuickScanTable',
     'Get-TKModuleResults',
-    'Invoke-TKDiagnostic'
+    'Invoke-TKDiagnostic',
+    'Get-TKPendingReboot'
 )

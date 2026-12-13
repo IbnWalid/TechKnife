@@ -29,3 +29,4 @@ function Add-TKTestStub {
 
 Add-TKTestStub -Name 'Get-WinEvent' -Definition { param($FilterHashtable, $MaxEvents) }
 Add-TKTestStub -Name 'Get-CimInstance' -Definition { param($ClassName, $Namespace, $Filter) }
+Add-TKTestStub -Name 'Invoke-CimMethod' -Definition { param($Namespace, $ClassName, $MethodName) }
