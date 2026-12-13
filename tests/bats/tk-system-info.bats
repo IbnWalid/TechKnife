@@ -21,7 +21,7 @@ journal() {
   [ "$status" -eq 0 ]
   IFS=$'\t' read -r _ nom categorie niveau plateforme admin modifie _ <<< "$output"
   [ "$nom" = "Fiche système Linux" ]
-  [ "$categorie" = "Diagnostic" ]
+  [ "$categorie" = "Inventaire" ]
   [ "$niveau" = "N1" ]
   [ "$plateforme" = "Linux" ]
   [ "$admin" = "false" ]

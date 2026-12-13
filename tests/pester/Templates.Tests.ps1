@@ -13,7 +13,7 @@ Describe 'Module-Template.ps1' {
         $script:RacineTK = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $dossier = Join-Path (Join-Path $script:RacineTK 'modules') 'exemple'
         $null = New-Item -ItemType Directory -Path $dossier -Force
-        Copy-Item -Path (Join-Path $script:Racine 'core') -Destination $script:RacineTK -Recurse
+        Copy-Item -Path (Join-Path $script:Racine 'core'), (Join-Path $script:Racine 'config') -Destination $script:RacineTK -Recurse
         $script:Copie = Join-Path $dossier 'Module-Template.ps1'
         Copy-Item -Path $script:Modele -Destination $script:Copie
     }

@@ -1,4 +1,4 @@
-﻿# Tests du module Fiche système (modules/diagnostic/Get-TKSystemInfo.ps1).
+﻿# Tests du module Fiche système (modules/inventaire/Get-TKSystemInfo.ps1).
 # Les classes CIM sont mockées : aucune lecture réelle de la machine, sauf le test
 # de bout en bout (Windows uniquement, lecture seule).
 
@@ -8,7 +8,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:Racine = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-    $script:Chemin = Join-Path (Join-Path (Join-Path $script:Racine 'modules') 'diagnostic') 'Get-TKSystemInfo.ps1'
+    $script:Chemin = Join-Path (Join-Path (Join-Path $script:Racine 'modules') 'inventaire') 'Get-TKSystemInfo.ps1'
     # Get-CimInstance n'existe pas dans PowerShell 7 sous Linux : on le déclare pour pouvoir le mocker.
     if (-not (Get-Command -Name Get-CimInstance -ErrorAction SilentlyContinue)) {
         $null = New-Item -Path Function:\ -Name 'Get-CimInstance' -Value {
@@ -157,7 +157,8 @@ Describe 'Get-TKSystemInfo : bout en bout via Launch.ps1 -DryRun (Windows, lectu
         $null = New-Item -ItemType Directory -Path (Join-Path $racineTK 'modules') -Force
         Copy-Item -Path (Join-Path $script:Racine 'Launch.ps1') -Destination $racineTK
         Copy-Item -Path (Join-Path $script:Racine 'core') -Destination $racineTK -Recurse
-        Copy-Item -Path (Join-Path (Join-Path $script:Racine 'modules') 'diagnostic') -Destination (Join-Path $racineTK 'modules') -Recurse
+        Copy-Item -Path (Join-Path $script:Racine 'config') -Destination $racineTK -Recurse
+        Copy-Item -Path (Join-Path (Join-Path $script:Racine 'modules') 'inventaire') -Destination (Join-Path $racineTK 'modules') -Recurse
         $moteur = (Get-Process -Id $PID).Path
         $ErrorActionPreference = 'Continue'
         $null = & $moteur -NoProfile -ExecutionPolicy Bypass -File (Join-Path $racineTK 'Launch.ps1') -Module Get-TKSystemInfo -DryRun 2>&1

@@ -45,7 +45,7 @@ Sans menu : `.\Launch.ps1 -List` pour la liste, `.\Launch.ps1 -Module Get-TKSyst
 
 | Module | Plateforme | Niveau | Effet |
 |---|---|---|---|
-| Fiche système (`modules/diagnostic/Get-TKSystemInfo.ps1`) | Windows | N1 | Lecture seule : OS, processeur, mémoire, démarrage, disques, réseau |
+| Fiche système (`modules/inventaire/Get-TKSystemInfo.ps1`) | Windows | N1 | Lecture seule : OS, processeur, mémoire, démarrage, disques, réseau |
 | Fiche système Linux (`modules/linux/tk-system-info.sh`) | Linux | N1 | Lecture seule, même périmètre ; se dégrade si `free`, `ip` ou `lscpu` manquent |
 
 Marqueurs du menu : `[N1]`/`[N2]` niveau, `[ADMIN]` droits administrateur requis, `[MODIFIE]` peut modifier le système.

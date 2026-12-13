@@ -183,7 +183,7 @@ Describe 'Launch.cmd' {
         $cle = Join-Path $TestDrive 'Clé USB (E) TechKnife'
         Initialize-RacineTest -Chemin $cle
         Copy-Item -Path (Join-Path $script:Racine 'Launch.cmd'), (Join-Path $script:Racine 'Launch.ps1') -Destination $cle
-        Copy-Item -Path (Join-Path $script:Racine 'core') -Destination $cle -Recurse
+        Copy-Item -Path (Join-Path $script:Racine 'core'), (Join-Path $script:Racine 'config') -Destination $cle -Recurse
         $info = New-Object -TypeName System.Diagnostics.ProcessStartInfo
         $info.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
         $info.Arguments = '/d /c ""' + (Join-Path $cle 'Launch.cmd') + '" -List"'

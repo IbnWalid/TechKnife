@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # .TOOLKIT
 # Name: Fiche système Linux
-# Category: Diagnostic
+# Category: Inventaire
 # Level: N1
 # Platform: Linux
 # RequiresAdmin: false
@@ -111,7 +111,7 @@ si_memoire() {
   fi
   local pourcent=$((100 * dispo_ko / total_ko)) statut=OK resume
   resume="La mémoire est suffisante : ${pourcent} % est libre."
-  if [[ $pourcent -lt 10 ]]; then
+  if [[ $((100 - pourcent)) -ge $(tk_seuil MemoireUtiliseeAttentionPct) ]]; then
     statut=Attention
     resume="La mémoire est presque saturée (${pourcent} % libre) : la machine peut ralentir."
   fi
@@ -132,7 +132,7 @@ si_demarrage() {
   fi
   local jours=$((secondes / 86400)) heures=$(((secondes % 86400) / 3600)) statut=OK resume
   resume="La machine a redémarré il y a ${jours} jour(s)."
-  if [[ $jours -gt 30 ]]; then
+  if [[ $jours -gt $(tk_seuil UptimeAttentionJours) ]]; then
     statut=Attention
     resume="La machine n'a pas redémarré depuis ${jours} jours : un redémarrage est conseillé pour appliquer les mises à jour."
   fi
@@ -154,10 +154,10 @@ si_disques() {
     # Systèmes virtuels et volumes snap (/dev/loop, toujours pleins) : sans intérêt ici.
     case "$source" in tmpfs | devtmpfs | overlay | squashfs | none | udev | /dev/loop*) continue ;; esac
     pourcent=$((100 * libre / taille))
-    if [[ $pourcent -lt 10 ]]; then
+    if [[ $pourcent -lt $(tk_seuil DisqueLibreCritiquePct) ]]; then
       statut=Critique
       alertes+=("$point")
-    elif [[ $pourcent -lt 20 ]]; then
+    elif [[ $pourcent -lt $(tk_seuil DisqueLibreAttentionPct) ]]; then
       [[ "$statut" == "OK" ]] && statut=Attention
       alertes+=("$point")
     fi
