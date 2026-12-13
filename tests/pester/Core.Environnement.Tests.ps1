@@ -27,3 +27,20 @@ Describe 'Test-TKIsWindows' {
         Test-TKIsWindows | Should -Be $script:SurWindows
     }
 }
+
+Describe 'Test-TKAdmin' {
+    It 'renvoie un booléen sans erreur' {
+        { Test-TKAdmin -ErrorAction Stop } | Should -Not -Throw
+        Test-TKAdmin | Should -BeOfType [bool]
+    }
+
+    It 'renvoie $false hors Windows, sans erreur' {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $false }
+        { Test-TKAdmin -ErrorAction Stop } | Should -Not -Throw
+        Test-TKAdmin | Should -BeFalse
+    }
+
+    It 'renvoie $false hors Windows sur la machine réelle' -Skip:([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        Test-TKAdmin | Should -BeFalse
+    }
+}

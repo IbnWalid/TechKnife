@@ -27,6 +27,38 @@ function Test-TKIsWindows {
     return [bool] $variable
 }
 
+function Test-TKAdmin {
+    <#
+    .SYNOPSIS
+        Indique si la session PowerShell a les droits administrateur Windows.
+    .DESCRIPTION
+        Lecture seule : ne demande jamais d'élévation. Hors Windows, ou si le rôle
+        ne peut pas être lu, renvoie $false sans erreur.
+    .OUTPUTS
+        System.Boolean
+    .EXAMPLE
+        if (-not (Test-TKAdmin)) { Write-Warning 'Droits administrateur requis.' }
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    if (-not (Test-TKIsWindows)) {
+        return $false
+    }
+    $estAdmin = $false
+    try {
+        $identite = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object -TypeName System.Security.Principal.WindowsPrincipal -ArgumentList $identite
+        $estAdmin = $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+    }
+    catch {
+        Write-Verbose -Message "Rôle administrateur illisible : $($_.Exception.Message)"
+    }
+    return [bool] $estAdmin
+}
+
 Export-ModuleMember -Function @(
-    'Test-TKIsWindows'
+    'Test-TKIsWindows',
+    'Test-TKAdmin'
 )
