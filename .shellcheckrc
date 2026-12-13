@@ -1,0 +1,4 @@
+# Configuration shellcheck du projet.
+# Aucune règle n'est désactivée globalement : une exception se justifie
+# au cas par cas, par une directive commentée juste au-dessus de la ligne.
+external-sources=true
