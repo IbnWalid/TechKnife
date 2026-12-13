@@ -22,6 +22,8 @@
     EvenementsJours                    = 7
     # Dépassements de délai DNS (DNS Client 1014) au-delà desquels on alerte.
     DnsDelaisAttention                 = 5
+    # Linux : erreurs du journal système depuis le démarrage (journalctl -p err -b).
+    JournalErreursAttention            = 20
     # Âge du dernier correctif installé.
     MiseAJourAttentionJours            = 35
     MiseAJourCritiqueJours             = 60
