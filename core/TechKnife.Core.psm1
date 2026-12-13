@@ -673,6 +673,188 @@ function Get-TKModules {
     $modules | Sort-Object -Property Category, Name
 }
 
+function Test-TKInteractive {
+    <#
+    .SYNOPSIS
+        Indique si la session peut poser une question à l'utilisateur.
+    .DESCRIPTION
+        Renvoie $false si la session n'est pas interactive (service, tâche planifiée),
+        si PowerShell a été lancé avec -NonInteractive ou si l'entrée est redirigée.
+    .OUTPUTS
+        System.Boolean
+    .EXAMPLE
+        if (-not (Test-TKInteractive)) { return }
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    if (-not [System.Environment]::UserInteractive) {
+        return $false
+    }
+    foreach ($argument in [System.Environment]::GetCommandLineArgs()) {
+        if ($argument -match '^-noni') {
+            return $false
+        }
+    }
+    try {
+        if ([System.Console]::IsInputRedirected) {
+            return $false
+        }
+    }
+    catch {
+        Write-Verbose -Message "État de la console illisible : $($_.Exception.Message)"
+    }
+    return $true
+}
+
+function Read-TKHost {
+    <#
+    .SYNOPSIS
+        Pose une question dans la console et renvoie la réponse.
+    .DESCRIPTION
+        Simple enveloppe de Read-Host, pour pouvoir la remplacer (mock) dans les tests.
+    .PARAMETER Prompt
+        Question affichée.
+    .OUTPUTS
+        System.String
+    .EXAMPLE
+        $reponse = Read-TKHost -Prompt 'Continuer ? (o/N)'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Prompt
+    )
+
+    return (Read-Host -Prompt $Prompt)
+}
+
+function Confirm-TKAction {
+    <#
+    .SYNOPSIS
+        Demande une confirmation explicite avant une action.
+    .DESCRIPTION
+        Accepte o, oui, y ou yes (sans tenir compte de la casse) ; toute autre réponse,
+        y compris une réponse vide, vaut refus. Avec -Force, renvoie $true sans rien
+        demander. En session non interactive sans -Force, renvoie $false sans attendre.
+    .PARAMETER Message
+        Question posée au technicien.
+    .PARAMETER Force
+        Confirme sans poser la question.
+    .OUTPUTS
+        System.Boolean
+    .EXAMPLE
+        if (Confirm-TKAction -Message 'Vider le cache DNS ?') { Clear-DnsClientCache }
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Message,
+
+        [switch] $Force
+    )
+
+    if ($Force) {
+        return $true
+    }
+    if (-not (Test-TKInteractive)) {
+        Write-TKLog -Level Warning -Message "Confirmation impossible (session non interactive) : action refusée. $Message"
+        return $false
+    }
+    $reponse = [string] (Read-TKHost -Prompt "$Message (o/N)")
+    return (@('o', 'oui', 'y', 'yes') -contains $reponse.Trim().ToLowerInvariant())
+}
+
+function Invoke-TKAction {
+    <#
+    .SYNOPSIS
+        Exécute une action qui modifie le système, protégée par simulation et confirmation.
+    .DESCRIPTION
+        Avec -DryRun : n'exécute jamais le script, écrit une entrée « Simulation » dans le
+        journal d'intervention. Sinon : demande confirmation (sauf -Force), exécute le
+        script dans un try/catch (les erreurs non bloquantes comptent comme des échecs)
+        et écrit une entrée « Modification » avec le résultat.
+    .PARAMETER Description
+        Ce que fait l'action, en français (ex. « Vider le cache DNS »).
+    .PARAMETER ScriptBlock
+        Le code qui modifie le système.
+    .PARAMETER Cible
+        Sur quoi porte l'action (ex. « Client DNS »), pour le journal d'intervention.
+    .PARAMETER DryRun
+        Mode simulation : rien n'est exécuté.
+    .PARAMETER Force
+        Exécute sans demander de confirmation.
+    .OUTPUTS
+        Objet : Description, Executed, Success, Error.
+    .EXAMPLE
+        Invoke-TKAction -Description 'Vider le cache DNS' -Cible 'Client DNS' -ScriptBlock { Clear-DnsClientCache } -DryRun
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Description,
+
+        [Parameter(Mandatory = $true)]
+        [scriptblock] $ScriptBlock,
+
+        [string] $Cible = '',
+
+        [switch] $DryRun,
+
+        [switch] $Force
+    )
+
+    $resultat = [pscustomobject]@{
+        Description = $Description
+        Executed    = $false
+        Success     = $false
+        Error       = $null
+    }
+
+    if ($DryRun) {
+        Write-TKLog -Level Info -Message "[SIMULATION] $Description : rien n'est exécuté."
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Simulation -Resultat 'Non exécuté (simulation)'
+        $resultat.Success = $true
+        return $resultat
+    }
+
+    if (-not (Confirm-TKAction -Message "Confirmer : $Description ?" -Force:$Force)) {
+        Write-TKLog -Level Info -Message "Action annulée : $Description"
+        $resultat.Error = 'Action annulée par l''utilisateur.'
+        return $resultat
+    }
+
+    $resultat.Executed = $true
+    try {
+        # 2>&1 : les erreurs non bloquantes du script sont récupérées au lieu d'être ignorées.
+        $flux = @(& $ScriptBlock 2>&1)
+        $erreurs = @($flux | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+        if ($erreurs.Count -gt 0) {
+            $resultat.Error = $erreurs[0].Exception.Message
+        }
+        else {
+            $resultat.Success = $true
+        }
+    }
+    catch {
+        $resultat.Error = $_.Exception.Message
+    }
+
+    if ($resultat.Success) {
+        Write-TKLog -Level Success -Message "$Description : réussi."
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Modification -Resultat 'Réussi'
+    }
+    else {
+        Write-TKLog -Level Error -Message "$Description : échec ($($resultat.Error))"
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Modification -Resultat ('Échec : ' + $resultat.Error)
+    }
+    return $resultat
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -682,5 +864,9 @@ Export-ModuleMember -Function @(
     'Write-TKIntervention',
     'Export-TKIntervention',
     'Get-TKModuleInfo',
-    'Get-TKModules'
+    'Get-TKModules',
+    'Test-TKInteractive',
+    'Read-TKHost',
+    'Confirm-TKAction',
+    'Invoke-TKAction'
 )
