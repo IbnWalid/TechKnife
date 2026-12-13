@@ -78,6 +78,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Windows PowerShell 5.1 uniquement : fournisseur NuGet requis par Install-Module,
+      # et PSGallery approuvée pour ce job (le runner est éphémère).
+      - name: Préparer PowerShellGet (Windows PowerShell 5.1)
+        if: matrix.shell == 'powershell'
+        run: |
+          Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
       - name: Installer Pester 6.3.0 et PSScriptAnalyzer 1.25.0
         run: |
           Install-Module -Name Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
