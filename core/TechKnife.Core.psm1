@@ -74,6 +74,9 @@ function Initialize-TKEnvironment {
         ${TMPDIR:-/tmp} sous Linux. Le repli est signalé par un avertissement.
     .PARAMETER Root
         Dossier de TechKnife (racine de la clé USB ou du dossier copié).
+    .PARAMETER SessionId
+        Identifiant de session à réutiliser (format AAAAMMJJ-HHMMSS-xxxxxx). Par défaut :
+        TK_SESSION_ID s'il est bien formé (module lancé par le launcher), sinon un nouveau.
     .OUTPUTS
         Objet TechKnife.Environnement : Root, LogDir, ReportDir, IsFallback, SessionId.
         SessionId = horodatage + aléa court (ex. 20261213-154210-a3f9c1), valide en FAT32.
@@ -85,7 +88,10 @@ function Initialize-TKEnvironment {
     param(
         [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
-        [string] $Root
+        [string] $Root,
+
+        [ValidatePattern('^\d{8}-\d{6}-[0-9a-f]{6}$')]
+        [string] $SessionId
     )
 
     # Prépare logs/ et reports/ sous $Base ; renvoie $true si on peut y écrire.
@@ -138,8 +144,15 @@ function Initialize-TKEnvironment {
         $estRepli = $true
     }
 
-    $horodatage = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $alea = [guid]::NewGuid().ToString('N').Substring(0, 6)
+    # Session transmise par le launcher (variable d'environnement) si elle est bien formée.
+    if (-not $SessionId -and $env:TK_SESSION_ID -match '^\d{8}-\d{6}-[0-9a-f]{6}$') {
+        $SessionId = $env:TK_SESSION_ID
+    }
+    if (-not $SessionId) {
+        $horodatage = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $alea = [guid]::NewGuid().ToString('N').Substring(0, 6)
+        $SessionId = "$horodatage-$alea"
+    }
 
     $script:TKEnvironnement = [pscustomobject]@{
         PSTypeName = 'TechKnife.Environnement'
@@ -147,7 +160,7 @@ function Initialize-TKEnvironment {
         LogDir     = Join-Path $racine 'logs'
         ReportDir  = Join-Path $racine 'reports'
         IsFallback = $estRepli
-        SessionId  = "$horodatage-$alea"
+        SessionId  = $SessionId
     }
     # Mémorisé pour les journaux et rapports de la session.
     return $script:TKEnvironnement
@@ -1103,6 +1116,22 @@ function New-TKReport {
     return $fichiers
 }
 
+function Get-TKVersion {
+    <#
+    .SYNOPSIS
+        Renvoie la version de TechKnife.
+    .OUTPUTS
+        System.String
+    .EXAMPLE
+        "TechKnife $(Get-TKVersion)"
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    return $script:TKVersion
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -1117,5 +1146,6 @@ Export-ModuleMember -Function @(
     'Read-TKHost',
     'Confirm-TKAction',
     'Invoke-TKAction',
-    'New-TKReport'
+    'New-TKReport',
+    'Get-TKVersion'
 )
