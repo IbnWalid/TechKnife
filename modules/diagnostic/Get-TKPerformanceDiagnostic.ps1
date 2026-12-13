@@ -157,14 +157,6 @@ function Get-TKPerfPowerScheme {
     throw 'mode d''alimentation illisible (powercfg)'
 }
 
-function Test-TKPerfLaptop {
-    <# .SYNOPSIS Indique si la machine a une batterie (portable). #>
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param()
-    return (@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0)
-}
-
 # --- Évaluations (sans accès au système) --------------------------------------
 
 function Get-TKPerfUptimeCheck {
@@ -434,7 +426,7 @@ function Get-TKPerformanceChecks {
         },
         @{ Id = 'performance-alimentation'; Category = 'Alimentation'; Name = 'Mode d''alimentation'; Script = {
                 $mode = Get-TKPerfPowerScheme
-                Get-TKPerfPowerCheck -Guid $mode.Guid -Name $mode.Nom -IsLaptop (Test-TKPerfLaptop) }
+                Get-TKPerfPowerCheck -Guid $mode.Guid -Name $mode.Nom -IsLaptop (Test-TKLaptop) }
         }
     )
 }

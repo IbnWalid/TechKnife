@@ -1461,6 +1461,69 @@ function Get-TKPendingReboot {
     return $sources
 }
 
+function Get-TKBitLockerState {
+    <#
+    .SYNOPSIS
+        État BitLocker de volumes (lecture seule) : Drive, Code, Label, Detail.
+    .DESCRIPTION
+        Avec droits administrateur : Get-BitLockerVolume (Code 1 si protection active,
+        2 si entièrement déchiffré, -1 sinon, avec le détail). Sans droits : propriété
+        « System.Volume.BitLockerProtection » de l'Explorateur, lisible par tout utilisateur
+        (1 activé, 2 désactivé, 3 chiffrement en cours, 4 déchiffrement en cours,
+        5 protection suspendue, 6 activé et verrouillé, 0 non chiffrable).
+    .PARAMETER Drive
+        Lettres des volumes, ex. 'C:'.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]] $Drive
+    )
+
+    $libelles = @{
+        0 = 'non chiffrable'; 1 = 'activé'; 2 = 'désactivé'; 3 = 'chiffrement en cours'
+        4 = 'déchiffrement en cours'; 5 = 'protection suspendue'; 6 = 'activé (verrouillé)'
+    }
+    $etats = @()
+    if ((Test-TKAdmin) -and (Get-Command -Name Get-BitLockerVolume -ErrorAction SilentlyContinue)) {
+        foreach ($v in @(Get-BitLockerVolume -MountPoint $Drive -ErrorAction Stop)) {
+            $code = -1
+            if ([string] $v.ProtectionStatus -eq 'On') { $code = 1 } elseif ([string] $v.VolumeStatus -eq 'FullyDecrypted') { $code = 2 }
+            $etats += [pscustomobject]@{ Drive = [string] $v.MountPoint; Code = $code; Detail = "$($v.VolumeStatus), protection $($v.ProtectionStatus)" }
+        }
+    }
+    else {
+        $shell = New-Object -ComObject Shell.Application
+        foreach ($lecteur in $Drive) {
+            $valeur = $shell.NameSpace($lecteur + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection')
+            $code = -1
+            if ($null -ne $valeur) { $code = [int] $valeur }
+            $etats += [pscustomobject]@{ Drive = $lecteur; Code = $code; Detail = '' }
+        }
+    }
+    foreach ($e in $etats) {
+        $libelle = $libelles[[int] $e.Code]
+        if (-not $libelle) { $libelle = 'inconnu' }
+        if ($e.Detail) { $libelle = "$libelle ($($e.Detail))" }
+        $e | Add-Member -NotePropertyName Label -NotePropertyValue $libelle -PassThru
+    }
+}
+
+function Test-TKLaptop {
+    <#
+    .SYNOPSIS
+        $true si la machine a une batterie (portable ou tablette). Hors Windows : $false.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    if (-not (Test-TKIsWindows)) {
+        return $false
+    }
+    return (@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0)
+}
+
 Export-ModuleMember -Function @(
     'Test-TKIsWindows',
     'Test-TKAdmin',
@@ -1499,5 +1562,7 @@ Export-ModuleMember -Function @(
     'Format-TKQuickScanTable',
     'Get-TKModuleResults',
     'Invoke-TKDiagnostic',
-    'Get-TKPendingReboot'
+    'Get-TKPendingReboot',
+    'Get-TKBitLockerState',
+    'Test-TKLaptop'
 )

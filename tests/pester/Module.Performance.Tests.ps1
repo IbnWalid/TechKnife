@@ -138,7 +138,7 @@ Describe 'Définitions avec Invoke-TKChecks' {
         Mock Get-TKPerfStartupItems { @() }
         Mock Get-TKPerfAutoServices { @() }
         Mock Get-TKPerfPowerScheme { [pscustomobject]@{ Guid = '381b4222-f694-41f0-9685-ff5bb260df2e'; Nom = 'Équilibré' } }
-        Mock Test-TKPerfLaptop { $false }
+        Mock Test-TKLaptop { $false }
     }
 
     It 'produit les neuf vérifications sans erreur' {

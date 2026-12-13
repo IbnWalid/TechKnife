@@ -43,18 +43,6 @@ param(
 $script:TKRacineOutil = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module -Name (Join-Path (Join-Path $script:TKRacineOutil 'core') 'TechKnife.Core.psm1')
 
-# Valeurs de la propriété Windows « System.Volume.BitLockerProtection » (lisible sans droits
-# administrateur). Seules 1 et 2 sont jugées ; les autres sont affichées telles quelles.
-$script:TKStoBitLockerShell = @{
-    0 = 'non chiffrable'
-    1 = 'activé'
-    2 = 'désactivé'
-    3 = 'chiffrement en cours'
-    4 = 'déchiffrement en cours'
-    5 = 'protection suspendue'
-    6 = 'activé (verrouillé)'
-}
-
 # --- Lectures (lecture seule, simulées dans les tests) -------------------------
 
 function Get-TKStoVolume {
@@ -128,34 +116,6 @@ function Get-TKStoWatchedFolder {
         @{ Label = 'Cache Windows Update'; Path = [System.IO.Path]::Combine([string] $env:SystemRoot, 'SoftwareDistribution\Download') },
         @{ Label = 'Téléchargements'; Path = (Get-TKStoDownloadsPath) }
     )
-}
-
-function Get-TKStoBitLocker {
-    <#
-    .SYNOPSIS
-        État BitLocker par volume : Get-BitLockerVolume avec droits administrateur,
-        sinon la propriété « System.Volume.BitLockerProtection » de l'Explorateur.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [string[]] $Drives
-    )
-    if ((Test-TKAdmin) -and (Get-Command -Name Get-BitLockerVolume -ErrorAction SilentlyContinue)) {
-        foreach ($v in @(Get-BitLockerVolume -ErrorAction Stop)) {
-            [pscustomobject]@{
-                Drive  = [string] $v.MountPoint
-                Code   = $(if ([string] $v.ProtectionStatus -eq 'On') { 1 } elseif ([string] $v.VolumeStatus -eq 'FullyDecrypted') { 2 } else { -1 })
-                Detail = "$($v.VolumeStatus), protection $($v.ProtectionStatus)"
-            }
-        }
-        return
-    }
-    $shell = New-Object -ComObject Shell.Application
-    foreach ($lecteur in $Drives) {
-        $code = $shell.NameSpace($lecteur + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection')
-        [pscustomobject]@{ Drive = $lecteur; Code = $(if ($null -eq $code) { -1 } else { [int] $code }); Detail = '' }
-    }
 }
 
 # --- Évaluations (sans accès au système) --------------------------------------
@@ -330,10 +290,7 @@ function Get-TKStoBitLockerCheck {
             -Finding 'État BitLocker illisible.'
     }
     $donnees = @($States | ForEach-Object {
-            $libelle = $script:TKStoBitLockerShell[[int] $_.Code]
-            if (-not $libelle) { $libelle = 'inconnu' }
-            if ($_.Detail) { $libelle = "$libelle ($($_.Detail))" }
-            [pscustomobject]@{ 'Volume' = $_.Drive; 'BitLocker' = $libelle }
+            [pscustomobject]@{ 'Volume' = $_.Drive; 'BitLocker' = $_.Label }
         })
     $resume = ($donnees | ForEach-Object { "$($_.Volume) $($_.BitLocker)" }) -join ', '
     return New-TKCheck -Id 'stockage-bitlocker' -Category 'Chiffrement' -Name 'BitLocker par volume' -Status Info -Finding "BitLocker : $resume." `
@@ -372,7 +329,7 @@ function Get-TKStorageChecks {
         },
         @{ Id = 'stockage-bitlocker'; Category = 'Chiffrement'; Name = 'BitLocker par volume'; Script = {
                 $lecteurs = @(Get-TKStoVolume | ForEach-Object { [string] $_.DeviceID })
-                Get-TKStoBitLockerCheck -States @(Get-TKStoBitLocker -Drives $lecteurs) }
+                Get-TKStoBitLockerCheck -States @(Get-TKBitLockerState -Drive $lecteurs) }
         }
     )
 }

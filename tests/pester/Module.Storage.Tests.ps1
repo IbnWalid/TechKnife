@@ -102,13 +102,13 @@ Describe 'Dossiers volumineux' {
 
 Describe 'BitLocker' {
     It 'Info avec l''état de chaque volume' {
-        $c = Get-TKStoBitLockerCheck -States @([pscustomobject]@{ Drive = 'C:'; Code = 1; Detail = '' }, [pscustomobject]@{ Drive = 'D:'; Code = 2; Detail = '' })
+        $c = Get-TKStoBitLockerCheck -States @([pscustomobject]@{ Drive = 'C:'; Label = 'activé' }, [pscustomobject]@{ Drive = 'D:'; Label = 'désactivé' })
         $c.Status | Should -Be 'Info'
         $c.Finding | Should -Be 'BitLocker : C: activé, D: désactivé.'
     }
 
-    It 'code inconnu : affiché « inconnu », sans jugement' {
-        (Get-TKStoBitLockerCheck -States @([pscustomobject]@{ Drive = 'C:'; Code = 42; Detail = '' })).Finding | Should -Match 'C: inconnu'
+    It 'aucun état lisible : non vérifié' {
+        (Get-TKStoBitLockerCheck -States @()).Status | Should -Be 'NonVerifie'
     }
 }
 
@@ -119,7 +119,7 @@ Describe 'Définitions avec Invoke-TKChecks' {
         Mock Get-TKStoPhysicalDisk { Get-DisqueFactice }
         Mock Get-TKStoFolderSize { 10 }
         Mock Get-TKStoWatchedFolder { @(@{ Label = 'TEMP'; Path = 'T' }, @{ Label = 'Cache Windows Update'; Path = 'W' }, @{ Label = 'Téléchargements'; Path = 'D' }) }
-        Mock Get-TKStoBitLocker { [pscustomobject]@{ Drive = 'C:'; Code = 1; Detail = '' } }
+        Mock Get-TKBitLockerState { [pscustomobject]@{ Drive = 'C:'; Code = 1; Label = 'activé' } }
         Mock Get-TKStoReliability { [pscustomobject]@{ Disk = 'SSD'; Wear = 3; Temperature = 35 } }
     }
 

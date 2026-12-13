@@ -361,3 +361,30 @@ Describe 'Get-TKPendingReboot' {
         Should -Invoke -ModuleName TechKnife.Core Test-Path -Times 0 -Exactly
     }
 }
+
+Describe 'Get-TKBitLockerState et Test-TKLaptop' {
+    BeforeAll {
+        . (Join-Path (Join-Path $PSScriptRoot 'Helpers') 'Stubs.ps1')
+    }
+
+    It 'avec droits administrateur : lit Get-BitLockerVolume et traduit l''état' {
+        Mock -ModuleName TechKnife.Core Test-TKAdmin { $true }
+        Mock -ModuleName TechKnife.Core Get-BitLockerVolume {
+            @([pscustomobject]@{ MountPoint = 'C:'; ProtectionStatus = 'On'; VolumeStatus = 'FullyEncrypted' },
+                [pscustomobject]@{ MountPoint = 'D:'; ProtectionStatus = 'Off'; VolumeStatus = 'FullyDecrypted' })
+        }
+        $r = @(Get-TKBitLockerState -Drive 'C:', 'D:')
+        $r[0].Code | Should -Be 1
+        $r[0].Label | Should -Be 'activé (FullyEncrypted, protection On)'
+        $r[1].Code | Should -Be 2
+        $r[1].Label | Should -Match '^désactivé'
+    }
+
+    It 'Test-TKLaptop : vrai seulement si une batterie est présente' {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $true }
+        Mock -ModuleName TechKnife.Core Get-CimInstance { [pscustomobject]@{ Name = 'Batterie' } }
+        Test-TKLaptop | Should -BeTrue
+        Mock -ModuleName TechKnife.Core Get-CimInstance { }
+        Test-TKLaptop | Should -BeFalse
+    }
+}
