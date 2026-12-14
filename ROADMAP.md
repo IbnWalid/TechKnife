@@ -11,10 +11,18 @@
 - [x] Modules de démonstration « Fiche système » (Windows, Linux) et modèles de module
 - [x] README, CHANGELOG, ROADMAP
 
+## Diagnostics (mission 03)
+- [x] Moteur de vérifications (constat, explication, conseils) et seuils réglables
+- [x] Interface du launcher et bilan rapide en un seul rapport
+- [x] Neuf diagnostics de poste Windows, santé d'un serveur Windows
+- [x] Santé d'un serveur Linux, réseau approfondi Linux
+- [x] Export du journal d'intervention côté Bash, nettoyage du repli en fin de session
+- [x] Guide utilisateur et catalogue des vérifications généré
+
 ## Prochaines étapes
-- [ ] Documentation : `docs/guide-utilisateur.md`, `docs/creer-un-module.md`, `docs/usage-responsable.md`
-- [ ] `CONTRIBUTING.md`, `SECURITY.md`, FAQ antivirus / SmartScreen
-- [ ] Export lisible du journal d'intervention côté Bash
-- [ ] Modules réseau (vérification des ports ouverts sur la machine locale, DNS, connectivité)
-- [ ] Nettoyage des fichiers temporaires de TechKnife en fin de session
+- [ ] Modules de correction (mission 04) : nettoyage, réinitialisation réseau, vidage du cache DNS,
+      toujours avec simulation puis confirmation
+- [ ] Documentation : `docs/creer-un-module.md`, `docs/usage-responsable.md`
+- [ ] `CONTRIBUTING.md`, `SECURITY.md`
+- [ ] Vérification des ports ouverts sur la machine locale (bandeau d'autorisation, confirmation)
 - [ ] Première version publiée (0.1.0)

@@ -466,7 +466,7 @@ function Get-TKSecurityChecks {
         @{ Id = 'securite-compte-administrateur'; Category = 'Comptes'; Name = 'Compte Administrateur intégré'; Script = {
                 Get-TKSecBuiltinAdminCheck -Account (Get-TKSecBuiltinAdmin) }
         },
-        @{ Id = 'securite-smbv1'; Category = 'Partage de fichiers'; Name = 'Protocole SMBv1'; Script = {
+        @{ Id = 'securite-smbv1'; Category = 'Partage de fichiers'; Name = 'Protocole SMBv1'; Admin = $true; Script = {
                 Get-TKSecSmb1Check -State (Get-TKSecSmb1State) }
         },
         @{ Id = 'securite-bureau-a-distance'; Category = 'Accès à distance'; Name = 'Bureau à distance'; Script = {

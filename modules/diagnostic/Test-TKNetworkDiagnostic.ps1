@@ -216,7 +216,7 @@ function Get-TKNetWlanText {
 function ConvertFrom-TKWinHttpSetting {
     <#
     .SYNOPSIS
-        Décode la valeur binaire WinHttpSettings : Proxy et Bypass (vides si connexion directe).
+        Décode la valeur binaire WinHttpSettings : Proxy et Exceptions (vides si connexion directe).
     .DESCRIPTION
         Structure : version (4 octets), compteur (4), drapeaux (4 ; 2 = proxy),
         longueur puis texte du proxy, longueur puis texte des exceptions.
@@ -226,7 +226,7 @@ function ConvertFrom-TKWinHttpSetting {
         [AllowNull()]
         [byte[]] $Bytes
     )
-    $direct = [pscustomobject]@{ Proxy = ''; Bypass = '' }
+    $direct = [pscustomobject]@{ Proxy = ''; Exceptions = '' }
     if ($null -eq $Bytes -or $Bytes.Length -lt 16) {
         return $direct
     }
@@ -244,7 +244,7 @@ function ConvertFrom-TKWinHttpSetting {
             $exceptions = [System.Text.Encoding]::ASCII.GetString($Bytes, $position + 4, $longueurExceptions)
         }
     }
-    return [pscustomobject]@{ Proxy = $proxy; Bypass = $exceptions }
+    return [pscustomobject]@{ Proxy = $proxy; Exceptions = $exceptions }
 }
 
 function ConvertFrom-TKWlanText {

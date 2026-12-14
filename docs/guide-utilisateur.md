@@ -1,0 +1,131 @@
+# Guide utilisateur
+
+Ce guide s'adresse au technicien ou à la technicienne qui utilise TechKnife chez un client.
+Il explique comment lancer l'outil, lire un diagnostic et remettre un rapport.
+La liste complète des vérifications est dans le [catalogue des vérifications](catalogue-des-verifications.md).
+
+## Avant d'intervenir
+
+- **Autorisation** : intervenez seulement sur une machine que le client vous a confiée. Les
+  vérifications réseau (ping de la passerelle, résolution de `example.com`, connexion au port 443)
+  restent sur la machine et vers Internet. Elles ne visitent aucune autre machine du réseau.
+- **Clé USB** : copiez le dossier `TechKnife` entier, en FAT32, exFAT ou NTFS. Le nom du dossier et la
+  lettre du lecteur n'ont pas d'importance.
+- **Droits** : lancez TechKnife avec un compte normal. Les diagnostics fonctionnent sans droits
+  administrateur. Quelques vérifications sont alors partielles et le signalent par le statut
+  « Non vérifiée ». Avec les droits administrateur (« Exécuter en tant qu'administrateur », ou
+  `sudo bash launch.sh` sous Linux), ces vérifications deviennent complètes. Le catalogue indique
+  lesquelles en ont besoin.
+
+## Lancer TechKnife
+
+### Windows
+
+1. Double-cliquez sur `Launch.cmd`.
+2. Le menu affiche les modules par catégorie, avec leur niveau (`[N1]`, `[N2]`).
+3. Tapez un numéro, ou `0` pour le bilan rapide.
+
+Sans menu, depuis PowerShell, dans le dossier de TechKnife :
+
+```
+.\Launch.ps1 -List                                   # liste des modules
+.\Launch.ps1 -QuickScan                              # bilan rapide, un seul rapport
+.\Launch.ps1 -Module Get-TKStorageDiagnostic         # un module précis
+```
+
+Si Windows affiche un avertissement SmartScreen ou si l'antivirus bloque le lancement, voir la
+[FAQ](faq.md). Elle explique la cause sans jamais proposer de désactiver la protection.
+
+### Linux (Debian, Ubuntu)
+
+Toujours `bash launch.sh`, jamais `./launch.sh` : la FAT ne conserve pas le droit d'exécution.
+
+```
+bash launch.sh                       # menu
+bash launch.sh --quick-scan          # bilan rapide
+bash launch.sh --module tk-server-health
+```
+
+## Le menu
+
+| Touche | Action |
+|---|---|
+| `0` | Bilan rapide : tous les diagnostics N1 en lecture seule, puis un seul rapport |
+| numéro | Lance le module correspondant |
+| `S` | Active ou désactive la simulation (les modules qui modifient le système ne font que décrire) |
+| `?` | Aide |
+| `Q` | Quitte. Sous Windows, propose le résumé de l'intervention pour le client |
+
+Marqueurs : `[ADMIN]` droits administrateur requis, `[MODIFIE]` peut modifier le système (toujours
+après simulation et confirmation). Les modules `[ADMIN]` apparaissent en gris quand la session n'a pas
+ces droits.
+
+Après un diagnostic, un récapitulatif s'affiche :
+
+| Touche | Action |
+|---|---|
+| `D` | Détail de chaque point : constat, explication, conseils numérotés |
+| `R` | Ouvre le rapport (HTML sous Windows, texte sous Linux) |
+| Entrée | Retour au menu |
+
+## Lire un diagnostic
+
+Chaque vérification donne un **statut**, un **constat** (ce qui a été vu), une **explication**
+(pourquoi c'est important) et des **conseils** (quoi faire, dans l'ordre).
+
+| Statut | Signification |
+|---|---|
+| OK | Rien à signaler |
+| Info | Constat utile, sans action nécessaire (par exemple un VPN détecté) |
+| À surveiller | Pas bloquant aujourd'hui, mais à traiter ou à signaler au client |
+| Critique | Cause probable d'une panne ou d'un risque : à traiter en priorité |
+| Non vérifiée | Lecture impossible (droits, composant absent, service arrêté). La raison est donnée |
+
+Un statut « Non vérifiée » n'est pas une erreur de TechKnife. Il dit honnêtement ce qui n'a pas pu
+être lu. Une vérification qui échoue ne fait jamais planter le module, et un module qui plante ne
+fait jamais tomber le menu.
+
+Les seuils (espace disque, ancienneté des mises à jour, nombre d'erreurs…) sont réglables dans
+`config/seuils.psd1` (Windows) et `config/seuils.conf` (Linux). Les deux fichiers portent les mêmes noms.
+
+## Le bilan rapide
+
+Le bilan rapide (`0`) enchaîne les diagnostics N1 en lecture seule :
+
+- **Windows** : événements, performance, réseau, stockage, mises à jour, sécurité, domaine,
+  matériel, impression ;
+- **Linux** : réseau approfondi et santé du serveur.
+
+Il produit **un seul rapport**, dans cet ordre :
+
+1. **Résumé pour le dirigeant** : quelques phrases sans jargon, à lire au client ou à son responsable.
+2. **Points critiques**, puis **points à surveiller**, chacun avec son explication et ses conseils.
+3. **Détail des vérifications**, avec une colonne « Module » qui indique d'où vient chaque ligne.
+
+Le diagnostic « Santé d'un serveur Windows » (niveau N2) n'en fait pas partie. Lancez-le à part, sur un serveur.
+
+## Où sont les fichiers
+
+| Dossier | Contenu |
+|---|---|
+| `reports/` | Rapports à remettre au client (`rapport-<module>-<session>.html` ou `.txt`) |
+| `logs/` | Journal technique, journal d'intervention (`intervention-<session>.jsonl`), résultats bruts |
+
+Si la clé USB est en lecture seule, TechKnife écrit dans un sous-dossier `TechKnife` du dossier
+temporaire et affiche le chemin utilisé. En quittant avec `Q`, il propose de supprimer ce dossier.
+
+## Remettre le rapport au client
+
+- Le rapport HTML s'ouvre dans n'importe quel navigateur, sans connexion. Il s'imprime tel quel.
+- Le **résumé de l'intervention** (proposé à la sortie sous Windows) liste en trois parties ce qui
+  a été **consulté**, ce qui a été **modifié** et ce qui a été seulement **simulé**. Pour un
+  diagnostic, la partie « modifié » est vide.
+- Les rapports peuvent contenir des noms de machines, d'utilisateurs ou d'imprimantes. Remettez-les
+  au client et ne les conservez pas au-delà de ce qui est convenu avec lui.
+
+## Que faire ensuite
+
+Les diagnostics ne corrigent rien : ils expliquent et conseillent. Quand un conseil dépasse le
+niveau N1 (contrôleur de domaine, serveur DHCP, pare-feu, matériel), il dit « Escalader en N2 ».
+Les modules de correction (nettoyage, réinitialisation réseau…) passeront toujours par la
+simulation puis par une confirmation.

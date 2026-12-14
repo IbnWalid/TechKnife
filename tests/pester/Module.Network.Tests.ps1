@@ -111,7 +111,7 @@ Describe 'Proxy' {
             [System.BitConverter]::GetBytes([int] $exceptions.Length) + $exceptions)
         $r = ConvertFrom-TKWinHttpSetting -Bytes $octets
         $r.Proxy | Should -Be 'proxy.example.com:8080'
-        $r.Bypass | Should -Be '<local>'
+        $r.Exceptions | Should -Be '<local>'
     }
 
     It 'réglage WinHTTP absent ou en connexion directe : pas de proxy' {
