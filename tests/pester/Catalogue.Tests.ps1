@@ -1,0 +1,35 @@
+﻿# Tests du catalogue des vérifications (tools/New-TKCatalog.ps1, docs/catalogue-des-verifications.md).
+
+BeforeAll {
+    $script:Racine = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $script:Outil = Join-Path (Join-Path $script:Racine 'tools') 'New-TKCatalog.ps1'
+    $script:Catalogue = Join-Path (Join-Path $script:Racine 'docs') 'catalogue-des-verifications.md'
+    $script:Moteur = (Get-Process -Id $PID).Path
+}
+
+Describe 'Catalogue des vérifications' {
+    It 'est à jour par rapport aux modules (sinon : relancer tools/New-TKCatalog.ps1)' {
+        $sortie = & $script:Moteur -NoProfile -ExecutionPolicy Bypass -File $script:Outil -Check 2>&1
+        ($sortie -join ' ') | Should -Match 'Catalogue à jour'
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'chaque identifiant de vérification est unique' {
+        $ids = @([System.IO.File]::ReadAllLines($script:Catalogue) | Where-Object { $_ -match '^\| `([^`]+)`' } | ForEach-Object { $Matches[1] })
+        $ids.Count | Should -BeGreaterThan 50
+        @($ids | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name }) | Should -BeNullOrEmpty
+    }
+
+    It 'chaque module Bash déclare en .CHECK exactement les vérifications qu''il enregistre' {
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $script:Racine 'modules') 'linux') -Filter '*.sh')) {
+            $lignes = [System.IO.File]::ReadAllLines($f.FullName)
+            $declares = @($lignes | Where-Object { $_ -match '^# \.CHECK ([a-z0-9-]+)' } | ForEach-Object { $Matches[1] } | Sort-Object -Unique)
+            $code = ($lignes | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+            $utilises = @([regex]::Matches($code, '\blinux-[a-z0-9-]+\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+            if ($utilises.Count -eq 0) {
+                continue
+            }
+            ($declares -join ',') | Should -Be ($utilises -join ',') -Because $f.Name
+        }
+    }
+}

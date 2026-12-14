@@ -9,6 +9,13 @@
 # Description: Adresses, route par défaut, passerelle, serveurs DNS, résolution de noms et connexion HTTPS sortante.
 # .ENDTOOLKIT
 #
+# Vérifications (catalogue : id | catégorie | ce qui est vérifié | droits administrateur) :
+# .CHECK linux-reseau-adresses | Adressage | Cartes actives et adresse APIPA | non
+# .CHECK linux-reseau-passerelle | Passerelle | Route par défaut et réponse de la passerelle | non
+# .CHECK linux-reseau-dns | DNS | Serveurs DNS configurés | non
+# .CHECK linux-reseau-resolution | DNS | Résolution de example.com | non
+# .CHECK linux-reseau-https | Internet | Connexion HTTPS sortante (TCP 443) | non
+#
 # Module en lecture seule. Seules connexions ouvertes : un ping vers la passerelle, une
 # résolution DNS de example.com et une connexion TCP vers example.com:443, fermée aussitôt.
 # Chaque lecture passe par une fonction « nd_lire_* » (remplaçable dans les tests).

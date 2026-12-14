@@ -374,12 +374,12 @@ function Get-TKServerChecks {
         @{ Id = 'serveur-taches-echec'; Category = 'Tâches planifiées'; Name = 'Tâches planifiées en échec'; Script = {
                 Get-TKSrvTaskCheck -Tasks @(Get-TKSrvTaskResult) }
         },
-        @{ Id = 'serveur-partages'; Category = 'Partages'; Name = 'Partages et sessions'; Script = {
+        @{ Id = 'serveur-partages'; Category = 'Partages'; Name = 'Partages et sessions'; Admin = $true; Script = {
                 $sessions = $null
                 try { $sessions = Get-TKSrvSessionCount } catch { $sessions = $null }
                 Get-TKSrvShareCheck -Shares @(Get-TKSrvShare) -SessionCount $sessions }
         },
-        @{ Id = 'serveur-dhcp'; Category = 'DHCP'; Name = 'Étendues DHCP'; Script = {
+        @{ Id = 'serveur-dhcp'; Category = 'DHCP'; Name = 'Étendues DHCP'; Admin = $true; Script = {
                 $present = @(Get-TKSrvService -Filter "Name='DHCPServer'").Count -gt 0
                 $etendues = @()
                 $erreur = ''

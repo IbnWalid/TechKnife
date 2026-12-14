@@ -277,7 +277,7 @@ function Get-TKStorageChecks {
         @{ Id = 'stockage-sante-disques'; Category = 'Disques physiques'; Name = 'Santé des disques'; Script = {
                 Get-TKStoHealthCheck -Disks @(Get-TKStoPhysicalDisk) }
         },
-        @{ Id = 'stockage-usure-temperature'; Category = 'Disques physiques'; Name = 'Usure et température'; Script = {
+        @{ Id = 'stockage-usure-temperature'; Category = 'Disques physiques'; Name = 'Usure et température'; Admin = $true; Script = {
                 if (Test-TKAdmin) {
                     Get-TKStoReliabilityCheck -Counters @(Get-TKStoReliability) -IsAdmin $true
                 }

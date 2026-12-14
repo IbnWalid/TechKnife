@@ -9,6 +9,21 @@
 # Description: Services en échec, charge, mémoire, disques et inodes, erreurs du journal, OOM, heure, mises à jour, ports en écoute, réglages SSH.
 # .ENDTOOLKIT
 #
+# Vérifications (catalogue : id | catégorie | ce qui est vérifié | droits administrateur) :
+# .CHECK linux-services-echec | Services | Services systemd en échec | non
+# .CHECK linux-charge | Processeur | Charge moyenne par processeur | non
+# .CHECK linux-memoire | Mémoire | Mémoire disponible | non
+# .CHECK linux-echange | Mémoire | Espace d'échange (swap) | non
+# .CHECK linux-disques | Stockage | Espace libre des systèmes de fichiers locaux | non
+# .CHECK linux-inodes | Stockage | Inodes libres | non
+# .CHECK linux-journal-erreurs | Journal | Erreurs du journal depuis le démarrage | recommandés (groupe adm)
+# .CHECK linux-oom | Mémoire | Processus arrêtés faute de mémoire (OOM) | recommandés (groupe adm)
+# .CHECK linux-heure | Heure | Synchronisation de l'heure (NTP) | non
+# .CHECK linux-mises-a-jour | Mises à jour | Mises à jour en attente, dont sécurité | non
+# .CHECK linux-redemarrage | Mises à jour | Redémarrage requis | non
+# .CHECK linux-ports-ecoute | Réseau | Ports TCP en écoute (inventaire local) | recommandés (noms des processus)
+# .CHECK linux-ssh | Accès à distance | Connexion root et mots de passe SSH | recommandés (configuration effective)
+#
 # Module en lecture seule pour Debian et Ubuntu. Chaque lecture passe par une fonction
 # « sh_lire_* » (remplaçable dans les tests), chaque évaluation par une fonction
 # « sh_eval_* » qui reçoit les données et appelle tk_check. Sans droits root, certaines
