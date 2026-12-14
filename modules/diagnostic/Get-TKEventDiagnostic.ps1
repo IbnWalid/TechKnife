@@ -196,10 +196,10 @@ $script:TKEvtRegles = @(
         LogName     = 'System'
         Providers   = @('Microsoft-Windows-WHEA-Logger')
         Ids         = @()
-        CritiqueIds = @(1, 18, 20, 46)
+        CritiqueIds = @(18)
         Quoi        = 'erreur(s) matérielle(s) signalée(s) par le processeur ou la carte mère (WHEA-Logger)'
         OK          = 'Aucune erreur matérielle signalée'
-        Explanation = 'Le matériel (processeur, mémoire, bus PCI Express) a signalé une erreur. Une erreur « corrigée » (17, 19, 47) n''a pas eu de conséquence mais peut annoncer une panne ; une erreur fatale (18, 1, 20, 46) arrête la machine.'
+        Explanation = 'Le matériel (processeur, mémoire, bus PCI Express) a signalé une erreur. Une erreur « corrigée » (par exemple 17 ou 19) n''a pas eu de conséquence mais peut annoncer une panne ; une erreur fatale (18) a arrêté la machine.'
         Advice      = @(
             'Noter le composant cité dans le message (processeur, mémoire, PCI Express).',
             'Vérifier les mises à jour du BIOS et des pilotes de chipset chez le constructeur.',
@@ -230,7 +230,7 @@ $script:TKEvtRegles = @(
         Statut      = 'Attention'
         Quoi        = 'échec(s) d''application des stratégies de groupe (GroupPolicy 1129 ou 1055)'
         OK          = 'Aucun échec de stratégie de groupe'
-        Explanation = 'Le poste n''a pas pu joindre un contrôleur de domaine (1129) ou trouver son nom de domaine (1055) pour appliquer les stratégies de l''entreprise. Les réglages imposés (lecteurs, imprimantes, sécurité) peuvent ne pas être à jour.'
+        Explanation = 'Le poste n''a pas pu joindre un contrôleur de domaine (1129) ou résoudre le nom de l''ordinateur (1055) pour appliquer les stratégies de l''entreprise. Les réglages imposés (lecteurs, imprimantes, sécurité) peuvent ne pas être à jour.'
         Advice      = @(
             'Vérifier que le poste est bien connecté au réseau de l''entreprise (ou au VPN).',
             'Lancer le module « Réseau approfondi » pour tester la passerelle et les DNS.',
@@ -258,9 +258,9 @@ $script:TKEvtRegles = @(
         Providers   = @('Microsoft-Windows-User Profiles Service')
         Ids         = @(1511, 1515)
         Statut      = 'Critique'
-        Quoi        = 'ouverture(s) de session avec un profil temporaire (User Profile Service 1511 ou 1515)'
+        Quoi        = 'ouverture(s) de session avec un profil temporaire ou de secours (User Profile Service 1511 ou 1515)'
         OK          = 'Aucune ouverture de session avec un profil temporaire'
-        Explanation = 'Windows n''a pas pu charger le profil habituel de l''utilisateur et lui a donné un profil temporaire : son bureau et ses documents semblent avoir disparu, et tout ce qu''il fait est perdu à la fermeture de session.'
+        Explanation = 'Windows n''a pas pu charger le profil habituel de l''utilisateur et lui a donné un profil temporaire (1511) ou une copie de secours (1515) : son bureau et ses documents semblent avoir disparu, et tout ce qu''il fait est perdu à la fermeture de session.'
         Advice      = @(
             'Demander à l''utilisateur de ne rien enregistrer sur le bureau ou dans Documents pour l''instant.',
             'Redémarrer la machine : le profil se recharge parfois normalement.',
