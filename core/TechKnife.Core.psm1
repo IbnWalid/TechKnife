@@ -1101,6 +1101,7 @@ function New-TKReport {
     if ($avecChecks) {
         $bilan = Format-TKCheckSummary -Checks $Checks
         $resumeDirigeant = Get-TKExecutiveSummary -Checks $Checks
+        $plusieursModules = (@($Checks | ForEach-Object { $_.Module } | Where-Object { $_ } | Select-Object -Unique).Count -gt 1)
         $critiques = @($Checks | Where-Object { $_.Status -eq 'Critique' })
         $aSurveiller = @($Checks | Where-Object { $_.Status -eq 'Attention' })
     }
@@ -1186,10 +1187,19 @@ function New-TKReport {
                 $null = $sb.AppendLine('</section>')
             }
             $null = $sb.AppendLine('<section><h2>Détail des vérifications</h2>')
-            $null = $sb.AppendLine('<table><tr><th>Statut</th><th>Catégorie</th><th>Vérification</th><th>Constat</th></tr>')
+            # Rapport qui réunit plusieurs modules (bilan rapide) : colonne Module en plus.
+            $colonneModule = ''
+            if ($plusieursModules) {
+                $colonneModule = '<th>Module</th>'
+            }
+            $null = $sb.AppendLine('<table><tr><th>Statut</th>' + $colonneModule + '<th>Catégorie</th><th>Vérification</th><th>Constat</th></tr>')
             foreach ($c in $Checks) {
                 $st = $script:TKStatuts[[string] $c.Status]
-                $null = $sb.AppendLine('<tr><td><span class="statut ' + $st.Classe + '">' + $st.Libelle + '</span></td><td>' +
+                $celluleModule = ''
+                if ($plusieursModules) {
+                    $celluleModule = '<td>' + (& $enc $c.Module) + '</td>'
+                }
+                $null = $sb.AppendLine('<tr><td><span class="statut ' + $st.Classe + '">' + $st.Libelle + '</span></td>' + $celluleModule + '<td>' +
                     (& $enc $c.Category) + '</td><td>' + (& $enc $c.Name) + '</td><td>' + (& $enc $c.Finding) + '</td></tr>')
             }
             $null = $sb.AppendLine('</table>')
@@ -1276,7 +1286,11 @@ function New-TKReport {
             $lignesTxt.Add('')
             $lignesTxt.Add('DÉTAIL DES VÉRIFICATIONS')
             foreach ($c in $Checks) {
-                $lignesTxt.Add('  ' + (Format-TKCheckLine -Check $c) + ' (' + $c.Category + ')')
+                $origine = $c.Category
+                if ($plusieursModules) {
+                    $origine = "$($c.Module) - $($c.Category)"
+                }
+                $lignesTxt.Add('  ' + (Format-TKCheckLine -Check $c) + ' (' + $origine + ')')
             }
         }
         foreach ($section in $Sections) {
