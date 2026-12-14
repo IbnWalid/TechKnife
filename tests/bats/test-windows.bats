@@ -92,3 +92,17 @@ setup() {
   [ "${lines[0]}" = "powershell.exe" ]
   [ "${lines[1]}" = "pwsh.exe" ]
 }
+
+@test "moteurs : chaque moteur est lancé, même s'il lit l'entrée standard" {
+  local bin="${BATS_TEST_TMPDIR}/bin" trace="${BATS_TEST_TMPDIR}/lances"
+  mkdir -p "$bin"
+  # Moteurs factices : vident l'entrée standard (comme powershell.exe) et notent leur nom.
+  for m in powershell.exe pwsh.exe; do
+    printf '#!/bin/sh\ncat > /dev/null\necho %s >> "%s"\nexit 0\n' "$m" "$trace" > "${bin}/${m}"
+    chmod +x "${bin}/${m}"
+  done
+  PATH="$bin:/usr/bin:/bin" run lancer_moteurs 'C:\factice\Invoke-Tests.ps1'
+  [ "$status" -eq 0 ]
+  grep -qx 'powershell.exe' "$trace"
+  grep -qx 'pwsh.exe' "$trace"
+}

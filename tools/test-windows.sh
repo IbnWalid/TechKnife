@@ -59,7 +59,7 @@ verifier_pester() {
   local moteur="${1:-powershell.exe}"
   if ! "$moteur" -NoProfile -NonInteractive -Command \
     "if (Get-Module -ListAvailable -Name Pester | Where-Object { \$_.Version -ge [version]'6.0' }) { exit 0 } else { exit 3 }" \
-    >/dev/null 2>&1; then
+    < /dev/null >/dev/null 2>&1; then
     echo "Pester 6 ou plus est introuvable pour ${moteur}." >&2
     echo "Installez-le en portée utilisateur : Install-Module Pester -MinimumVersion 6.0 -Scope CurrentUser" >&2
     return 2
@@ -80,10 +80,17 @@ main() {
   echo "Copie du dépôt vers $(wslpath -w "$COPIE")"
   tar -C "$RACINE" --exclude=.git -cf - . | tar -C "$COPIE" -xf -
 
-  local statut=0 script_win moteur code
+  local script_win
   script_win="$(wslpath -w "$COPIE/tools/Invoke-Tests.ps1")"
   # Dossier courant Windows (et non le chemin UNC \\wsl.localhost\...) : Pester ne gère pas ce dernier.
   cd "$COPIE"
+  lancer_moteurs "$script_win"
+}
+
+# lancer_moteurs <script_win> : lance Invoke-Tests.ps1 sous chaque moteur Windows.
+# Renvoie 1 si un moteur échoue. Les moteurs sans Pester 6 sont signalés puis ignorés.
+lancer_moteurs() {
+  local script_win="$1" statut=0 moteur code
   while IFS= read -r moteur; do
     if [[ "$moteur" != "powershell.exe" ]] && ! verifier_pester "$moteur"; then
       echo "${moteur} ignoré : Pester 6 absent pour ce moteur." >&2
@@ -93,8 +100,11 @@ main() {
     code=0
     # Sortie console en UTF-8 pour que les accents s'affichent correctement dans WSL.
     # -ExecutionPolicy Bypass : nom officiel Microsoft, limité à ce processus.
+    # < /dev/null : powershell.exe lit l'entrée standard ; sans cela il avale la liste des
+    # moteurs de la boucle et les moteurs suivants (pwsh.exe) ne sont jamais lancés.
     "$moteur" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
-      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '${script_win}'; exit \$LASTEXITCODE" || code=$?
+      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '${script_win}'; exit \$LASTEXITCODE" \
+      < /dev/null || code=$?
     if [[ $code -ne 0 ]]; then
       statut=1
     fi
