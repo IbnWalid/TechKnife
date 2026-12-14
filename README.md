@@ -43,18 +43,40 @@ Sans menu : `.\Launch.ps1 -List` pour la liste, `.\Launch.ps1 -Module Get-TKSyst
 
 ## Modules inclus
 
-| Module | Plateforme | Niveau | Effet |
+12 diagnostics en lecture seule (88 vérifications, détaillées dans le
+[catalogue des vérifications](docs/catalogue-des-verifications.md)) et deux fiches d'inventaire.
+Chaque vérification donne un statut (OK, Info, À surveiller, Critique, Non vérifiée), un constat,
+une explication en français clair et des conseils numérotés.
+
+| Module | Plateforme | Niveau | Ce qu'il vérifie |
 |---|---|---|---|
-| Fiche système (`modules/inventaire/Get-TKSystemInfo.ps1`) | Windows | N1 | Lecture seule : OS, processeur, mémoire, démarrage, disques, réseau |
-| Fiche système Linux (`modules/linux/tk-system-info.sh`) | Linux | N1 | Lecture seule, même périmètre ; se dégrade si `free`, `ip` ou `lscpu` manquent |
+| Événements critiques expliqués | Windows | N1 | Écrans bleus, arrêts inattendus, erreurs disque et matérielles, échecs de mises à jour et de stratégies, profils temporaires, applications qui plantent |
+| Performance et démarrage lent | Windows | N1 | Durée depuis le démarrage, démarrage rapide, processus gourmands, mémoire, programmes au démarrage, services, mode d'alimentation |
+| Réseau approfondi | Windows | N1 | Cartes, APIPA, passerelle, DNS, domaine, HTTPS sortant, proxy, fichier hosts, VPN, Wi-Fi |
+| Stockage et santé des disques | Windows | N1 | Espace libre, gros dossiers temporaires, santé et usure des disques, BitLocker |
+| Mises à jour Windows | Windows | N1 | Dernière mise à jour, redémarrage en attente, services Windows Update |
+| Sécurité du poste | Windows | N1 | Antivirus, pare-feu, UAC, administrateurs locaux, SMBv1, Bureau à distance, BitLocker |
+| Domaine, heure et session | Windows | N1 | Canal sécurisé, stratégies de groupe, décalage d'heure, lecteurs réseau, profil temporaire |
+| Matériel et pilotes | Windows | N1 | Périphériques en erreur (codes expliqués), usure de la batterie, BIOS |
+| Impression | Windows | N1 | Spouleur, travaux bloqués, imprimante par défaut, ports |
+| Santé d'un serveur Windows | Windows | N2 | Rôles, services, espace, certificats, tâches planifiées, partages, DHCP, DNS, AD DS |
+| Santé d'un serveur Linux | Linux | N1 | Services systemd, charge, mémoire, disques et inodes, journal, OOM, heure, mises à jour, ports en écoute, SSH |
+| Réseau approfondi Linux | Linux | N1 | Adresses, route par défaut, passerelle, DNS, résolution, HTTPS sortant |
+| Fiche système | Windows | N1 | Inventaire : OS, processeur, mémoire, démarrage, disques, réseau |
+| Fiche système Linux | Linux | N1 | Inventaire, même périmètre |
+
+**Bilan rapide** (touche `0`, `-QuickScan` ou `--quick-scan`) : tous les diagnostics N1 à la suite, puis
+un seul rapport (résumé pour le dirigeant, points critiques, points à surveiller, détail).
 
 Marqueurs du menu : `[N1]`/`[N2]` niveau, `[ADMIN]` droits administrateur requis, `[MODIFIE]` peut modifier le système.
+Mode d'emploi complet : [guide utilisateur](docs/guide-utilisateur.md).
 
 ## Usage responsable
 
-Les fonctions de vérification des ports et de découverte réseau (à venir) ne doivent être utilisées que
-sur des réseaux dont vous êtes responsable ou avec une autorisation écrite. Elles ciblent par défaut la
-machine locale, affichent un bandeau d'autorisation et demandent une confirmation.
+Les diagnostics réseau ne contactent que la passerelle, les serveurs DNS configurés et `example.com` (résolution, port 443). Les
+fonctions de vérification des ports et de découverte réseau (à venir) ne devront être utilisées que
+sur des réseaux dont vous êtes responsable ou avec une autorisation écrite. Elles cibleront par défaut la
+machine locale, afficheront un bandeau d'autorisation et demanderont une confirmation.
 
 ## Créer un module
 
@@ -73,8 +95,9 @@ core/                    socle PowerShell (TechKnife.Core.psm1) et Bash (techkni
 modules/<catégorie>/     modules découverts automatiquement
 templates/               modèles de module
 logs/, reports/          créés à l'exécution (non versionnés)
-tests/, tools/           tests Pester et bats, scripts de vérification
-docs/decisions.md        journal des décisions techniques
+tests/, tools/           tests Pester et bats, vérification, génération du catalogue
+config/                  seuils réglables (seuils.psd1 Windows, seuils.conf Linux)
+docs/                    guide utilisateur, catalogue des vérifications (généré), FAQ, décisions
 ```
 
 ## Vérifier le code
