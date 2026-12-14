@@ -5,6 +5,8 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    # Variables de BeforeDiscovery absentes à l'exécution : la plateforme est recalculée ici.
+    $script:SurWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
     $script:Racine = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $script:Launch = Join-Path $script:Racine 'Launch.ps1'
     $script:Moteur = (Get-Process -Id $PID).Path
@@ -174,6 +176,14 @@ Describe 'Launch.ps1 (fonctions)' {
         $commande.Arguments | Should -Contain '-NoProfile'
         $commande.Arguments | Should -Contain '-File'
         $commande.Arguments[-1] | Should -Be '-DryRun'
+    }
+
+    It 'PowerShell 7 : pwsh.exe sous Windows, pwsh ailleurs (plateforme simulée)' -Skip:($PSVersionTable.PSEdition -ne 'Core') {
+        $ok = $script:Modules | Where-Object { $_.Id -eq 'Ok' }
+        Mock Test-TKIsWindows { $true }
+        (Get-TKModuleCommand -Info $ok).Executable | Should -Be (Join-Path $PSHOME 'pwsh.exe')
+        Mock Test-TKIsWindows { $false }
+        (Get-TKModuleCommand -Info $ok).Executable | Should -Be (Join-Path $PSHOME 'pwsh')
     }
 
     It 'restaure les variables d''environnement après le module' {
