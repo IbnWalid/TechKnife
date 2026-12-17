@@ -111,7 +111,7 @@ $l.Add('une explication et des conseils. Sans les droits indiqués, elle reste u
 $l.Add('')
 $l.Add('Colonne « Droits admin » : *non* (lecture normale), *recommandés* (lecture complète avec droits administrateur ou root), *oui* (module réservé aux administrateurs).')
 $l.Add('')
-$l.Add('Colonne « Correction disponible » : module proposé par la touche `C` quand le point n''est pas OK. Il se lance d''abord en simulation, puis demande une confirmation.')
+$l.Add('Colonne « Correction disponible » : module proposé par la touche `C` quand le point n''est pas OK. Il se lance d''abord en simulation, puis demande une confirmation. Ce que fait chaque correction : [corrections.md](corrections.md).')
 foreach ($m in $modules) {
     $i = $m.Info
     $bilan = 'non'

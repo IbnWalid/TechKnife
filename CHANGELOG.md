@@ -5,6 +5,20 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 ## [Non publié]
 
 ### Ajouté
+- Lien diagnostic → correction → vérification (DEC-019) : `New-TKCheck -Remediation`, 7e argument de
+  `tk_check`, touche `C` du récapitulatif (simulation, application confirmée, revérification du seul point
+  concerné avec l'état avant et après au journal), colonne « Correction disponible » du catalogue.
+- Moteur commun des corrections (DEC-021) : `Invoke-TKRemediation` (prérequis, plan avec impact,
+  simulation ou confirmation, étapes par `Invoke-TKAction`, mesure avant / après, rapport),
+  `Test-TKSafePath`, `Get-TKOldFile`, `Remove-TKOldFile`, `Invoke-TKNativeCommand`, `Test-TKRemoteSession` ;
+  côté Bash `tk_require_root`, `tk_plan`, `tk_plan_confirm`, `tk_size`, `tk_remediation_report`.
+  Tests de contrat génériques (Pester et bats) appliqués à chaque correction.
+- Neuf corrections Windows : nettoyage des fichiers temporaires, cache DNS, spouleur d'impression, heure,
+  stratégies de groupe, Explorateur, pile réseau (N1) ; Windows Update, intégrité de Windows (N2).
+- Deux corrections Linux : nettoyage (cache des paquets, anciens journaux, noyaux seulement listés),
+  redémarrage d'un service en échec.
+- Bilan rapide d'un Windows Server : la santé du serveur est incluse (en-tête `QuickScan: Server`, DEC-020).
+- `docs/corrections.md` ; section « Corriger un problème » du guide utilisateur.
 - Moteur de vérifications commun (`New-TKCheck`, `Invoke-TKChecks`, `tk_check`) : statut, constat,
   explication, conseils ; une vérification qui échoue devient « Non vérifiée » avec sa raison.
   Seuils réglables dans `config/seuils.psd1` et `config/seuils.conf`.
@@ -23,6 +37,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
   `tools/New-TKCatalog.ps1` (un test vérifie qu'il est à jour), FAQ `-ExecutionPolicy Bypass`.
 
 ### Modifié
+- Barème WHEA prudent : 18 critique ; 17, 19 et 47 à surveiller seulement s'ils se répètent.
+- `Invoke-TKAction` accepte `-ArgumentList` et journalise la phrase de bilan d'une action (« 312 fichiers supprimés… »).
+- Les corrections sont listées après les diagnostics dans les deux menus.
+- `tools/test-windows.sh` fait aussi tourner Pester sous `pwsh.exe` avec le Pester déjà installé pour 5.1.
 - Les fiches système passent dans la catégorie « Inventaire ».
 - `Test-TKAdmin` reconnaît root sous Linux ; repli Linux privé par utilisateur (DEC-014).
 - Intégration continue : shellcheck et bats épinglés, tests Windows aussi sous `pwsh.exe` s'il est présent.
