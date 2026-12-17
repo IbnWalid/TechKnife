@@ -244,3 +244,79 @@ MODULE
   [ "$status" -eq 0 ]
   [ "$(find "$RACINE_TK/reports" -name 'rapport-bilan-rapide-*.txt' | wc -l)" -eq 1 ]
 }
+
+# Prépare un diagnostic et sa correction factices. L'état « corrigé » est un fichier témoin.
+preparer_correction() {
+  local dossier="${RACINE_TK}/modules/tests"
+  TEMOIN="${BATS_TEST_TMPDIR}/corrige"
+  TRACE="${BATS_TEST_TMPDIR}/trace"
+  export TEMOIN TRACE
+  { printf '%s\n' '#!/usr/bin/env bash' '# .TOOLKIT' '# Name: Diagnostic bash' '# Category: Diagnostic' '# Level: N1' \
+      '# Platform: Linux' '# RequiresAdmin: false' '# ModifiesSystem: false' '# .ENDTOOLKIT'
+    printf 'source "%s/core/techknife-core.sh"\n' "$RACINE"
+    cat <<'MODULE'
+tk_init_env "$TK_ROOT"
+tk_diagnostic_begin "Diagnostic bash"
+tk_check point-sain OK "Point sain." "" "" Test
+if [[ -e "$TEMOIN" ]]; then
+  tk_check point-disque OK "Place suffisante." "" "" Test
+else
+  tk_check point-disque Critique "Disque plein." "Grave." "Agir" Test corr
+fi
+tk_diagnostic_end "Diagnostic bash" none
+MODULE
+  } > "$dossier/diag.sh"
+  { entete "Correction bash" Linux false true
+    cat <<'MODULE'
+echo "${TK_DRY_RUN}" >> "$TRACE"
+[[ "${TK_DRY_RUN}" == "1" ]] && exit "${CODE_SIMULATION:-0}"
+touch "$TEMOIN"
+MODULE
+  } > "$dossier/corr.sh"
+  # shellcheck source=../../launch.sh
+  source "$LAUNCH"
+  tk_init_env "$RACINE_TK"
+  tk_load_modules "$RACINE_TK"
+  _tk_is_interactive() { return 0; }
+  tk_run_module "$(printf '%s\n' "${TK_MODULES[@]}" | grep '^diag')" "$RACINE_TK" 0 > /dev/null
+  RESULTATS="${TK_LOG_DIR}/resultats-diag-${TK_SESSION_ID}.tsv"
+}
+
+@test "C Corriger : simulation, application, revérification avant/après, journal" {
+  preparer_correction
+  run tk_results_menu "$RESULTATS" 1 "$RACINE_TK" 0 <<< $'C\n1\no\n\n'
+  [[ "$output" == *"Corriger (C)"* ]]
+  [[ "$output" == *"Avant : [ X ]  Disque plein."* ]]
+  [[ "$output" == *"Après : [ OK ] Place suffisante."* ]]
+  [ "$(paste -sd ' ' "$TRACE")" = "1 0" ]
+  grep -q 'État avant correction.*Critique - Disque plein' "${TK_LOG_DIR}/intervention-${TK_SESSION_ID}.jsonl"
+  grep -q 'État après correction.*OK - Place suffisante' "${TK_LOG_DIR}/intervention-${TK_SESSION_ID}.jsonl"
+  # Le récapitulatif est à jour et l'autre point est conservé.
+  [ "$(cut -f1,2 "$RESULTATS" | paste -sd ' ')" = $'point-sain\tOK point-disque\tOK' ]
+}
+
+@test "C Corriger : simulation active dans le launcher, rien n'est appliqué" {
+  preparer_correction
+  run tk_results_menu "$RESULTATS" 1 "$RACINE_TK" 1 <<< $'C\n1\n\n'
+  [ "$(paste -sd ' ' "$TRACE")" = "1" ]
+  [ ! -e "$TEMOIN" ]
+}
+
+@test "C Corriger : simulation en échec, rien n'est appliqué" {
+  preparer_correction
+  export CODE_SIMULATION=2
+  run tk_results_menu "$RESULTATS" 1 "$RACINE_TK" 0 <<< $'C\n1\n\n'
+  [ "$(paste -sd ' ' "$TRACE")" = "1" ]
+  [ ! -e "$TEMOIN" ]
+}
+
+@test "C Corriger : numéro invalide ou aucune correction, rien n'est lancé" {
+  preparer_correction
+  run tk_results_menu "$RESULTATS" 1 "$RACINE_TK" 0 <<< $'C\n08\nC\nabc\nC\n\n\n'
+  [ ! -e "$TRACE" ]
+  touch "$TEMOIN"
+  tk_run_module "$(printf '%s\n' "${TK_MODULES[@]}" | grep '^diag')" "$RACINE_TK" 0 > /dev/null
+  run tk_results_menu "$RESULTATS" 1 "$RACINE_TK" 0 <<< $'C\n\n'
+  [[ "$output" != *"Corriger (C)"* ]]
+  [[ "$output" == *"Aucune correction disponible"* ]]
+}

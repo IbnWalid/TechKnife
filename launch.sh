@@ -6,7 +6,7 @@
 # jamais tomber le launcher. Variables transmises au module : TK_SESSION_ID,
 # TK_ROOT, TK_MODULE, TK_MODULE_ID, TK_DRY_RUN (1 si la simulation est active) et
 # TK_QUICKSCAN (1 pendant le bilan rapide) et TK_LAUNCHER (1 : le launcher affiche
-# lui-même le récapitulatif du module).
+# lui-même le récapitulatif du module), TK_ONLY_CHECK (seule vérification à refaire).
 # Un module .ps1 (seulement si pwsh est installé) affiche lui-même ses vérifications ;
 # son récapitulatif (D, R) n'est pas repris ici, car ses résultats sont en JSON et ce
 # launcher n'exige pas de lecteur JSON. Le rapport et le journal sont bien écrits.
@@ -36,7 +36,8 @@ Options :
   -h, --help        affiche cette aide
 
 Menu : 0 = bilan rapide, numéro = lancer le module, S = simulation, ? = aide, Q = quitter.
-Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport, Entrée = retour.
+Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport,
+C = corriger un point (simulation, confirmation, revérification), Entrée = retour.
 N'utilisez la vérification des ports et la découverte réseau que sur des réseaux
 dont vous êtes responsable ou avec une autorisation écrite.
 AIDE
@@ -78,12 +79,14 @@ tk_format_module() {
   printf '%s' "$texte"
 }
 
-# tk_run_module <ligne> <racine> <simulation 0|1> [bilan 0|1] : lance le module,
+# tk_run_module <ligne> <racine> <simulation 0|1> [bilan 0|1] [id] : lance le module,
 # renvoie son code. Pendant le bilan rapide : sans rapport individuel (--report none).
+# [id] : ne refait que cette vérification ; résultats écrits sous « <module>-verification »,
+# sans remplacer ceux du diagnostic complet.
 tk_run_module() {
   local id nom categorie niveau plateforme admin modifie description chemin
   IFS=$'\t' read -r id nom categorie niveau plateforme admin modifie description chemin <<< "$1"
-  local racine="$2" simulation="$3" bilan="${4:-0}"
+  local racine="$2" simulation="$3" bilan="${4:-0}" seule="${5:-}"
   if [[ "$admin" == "true" && "$simulation" != "1" ]] && ! tk_is_root; then
     tk_log WARNING "« ${nom} » nécessite les droits root : relancez avec sudo bash launch.sh, ou activez la simulation (S)."
     return 2
@@ -92,12 +95,13 @@ tk_run_module() {
   if [[ "$chemin" == *.ps1 ]]; then
     commande=(pwsh -NoProfile -File "$chemin")
     [[ "$simulation" == "1" ]] && commande+=(-DryRun)
-    [[ "$bilan" == "1" ]] && commande+=(-Report None)
+    [[ "$bilan" == "1" || -n "$seule" ]] && commande+=(-Report None)
   else
     commande=(bash "$chemin")
     [[ "$simulation" == "1" ]] && commande+=(--dry-run)
-    [[ "$bilan" == "1" ]] && commande+=(--report none)
+    [[ "$bilan" == "1" || -n "$seule" ]] && commande+=(--report none)
   fi
+  [[ -n "$seule" ]] && id+="-verification"
   # Résultats d'un lancement précédent dans la même session : remplacés par celui-ci.
   local base="${TK_LOG_DIR}/resultats-${id}-${TK_SESSION_ID}"
   rm -f -- "${base}.tsv" "${base}.rapport" "${base}.json"
@@ -106,7 +110,8 @@ tk_run_module() {
   tk_log INFO "Lancement du module « ${nom} »${mode}."
   local code=0
   TK_SESSION_ID="$TK_SESSION_ID" TK_ROOT="$racine" TK_MODULE="$nom" TK_MODULE_ID="$id" \
-    TK_DRY_RUN="$simulation" TK_QUICKSCAN="$bilan" TK_LAUNCHER=1 "${commande[@]}" || code=$?
+    TK_DRY_RUN="$simulation" TK_QUICKSCAN="$bilan" TK_LAUNCHER=1 \
+    TK_ONLY_CHECK="$seule" "${commande[@]}" || code=$?
   if [[ $code -eq 0 ]]; then
     tk_log SUCCESS "Module « ${nom} » terminé : code retour ${code}."
   elif [[ $code -eq 2 ]]; then
@@ -222,10 +227,123 @@ tk_show_menu_list() {
   printf '\n'
 }
 
-# tk_results_menu <fichier .tsv> <interactif 0|1> : récapitulatif sur une ligne,
-# puis D (détail), R (ouvrir le rapport) ou Entrée (retour).
+# tk_module_line <id> : ligne de TK_MODULES d'un module ; code 1 s'il est absent.
+tk_module_line() {
+  local ligne
+  for ligne in "${TK_MODULES[@]}"; do
+    if [[ "${ligne%%$'\t'*}" == "$1" ]]; then
+      printf '%s\n' "$ligne"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# tk_correctable <fichier .tsv> : lignes non OK dont la correction existe sur cette
+# machine et est déclarée « ModifiesSystem: true ».
+tk_correctable() {
+  local l module modifie
+  while IFS= read -r l; do
+    _tk_champs "$l"
+    [[ "${TK_CHAMPS[1]:-OK}" != "OK" && -n "${TK_CHAMPS[6]:-}" ]] || continue
+    module="$(tk_module_line "${TK_CHAMPS[6]}")" || continue
+    IFS=$'\t' read -r _ _ _ _ _ _ modifie _ <<< "$module"
+    [[ "$modifie" == "true" ]] && printf '%s\n' "$l"
+  done < "$1"
+  return 0
+}
+
+# tk_correct <fichier .tsv> <racine> <simulation 0|1> : corrige un point au choix.
+# 1. simulation du module de correction ; 2. application : le module demande lui-même
+# la confirmation (jamais de --force transmis) ; 3. revérification du seul point
+# concerné, avant / après. Les deux états sont inscrits au journal d'intervention.
+tk_correct() {
+  local fichier="$1" racine="$2" simulation="$3" choix i code=0
+  local -a points=()
+  mapfile -t points < <(tk_correctable "$fichier")
+  if [[ ${#points[@]} -eq 0 ]]; then
+    printf '  Aucune correction disponible pour ces points.\n'
+    return 0
+  fi
+  printf '\n'
+  _tk_paint 36 "  Corrections disponibles"
+  for i in "${!points[@]}"; do
+    _tk_champs "${points[$i]}"
+    printf '%5d. ' "$((i + 1))"
+    tk_check_line "${TK_CHAMPS[1]}" "${TK_CHAMPS[3]}"
+    printf '              Correction : %s\n' "$(tk_format_module "$(tk_module_line "${TK_CHAMPS[6]}")")"
+  done
+  printf 'Numéro du point à corriger (Entrée = aucun) : '
+  IFS= read -r choix || return 0
+  choix="${choix// /}"
+  if [[ ! "$choix" =~ ^[0-9]{1,6}$ ]] || ((10#$choix < 1 || 10#$choix > ${#points[@]})); then
+    return 0
+  fi
+  _tk_champs "${points[$((10#$choix - 1))]}"
+  local id="${TK_CHAMPS[0]}" statut="${TK_CHAMPS[1]}" constat="${TK_CHAMPS[3]}" origine="${TK_CHAMPS[7]:-}"
+  local correction nom admin
+  correction="$(tk_module_line "${TK_CHAMPS[6]}")" || return 0
+  IFS=$'\t' read -r _ nom _ _ _ admin _ <<< "$correction"
+
+  printf '\n'
+  _tk_paint 36 "  Étape 1 sur 3 : simulation (rien n'est modifié)"
+  tk_run_module "$correction" "$racine" 1 || code=$?
+  if [[ $code -ne 0 ]]; then
+    printf "  La correction ne peut pas s'appliquer ici (voir le message ci-dessus). Rien n'a été modifié.\n"
+    return 0
+  fi
+  if [[ "$simulation" == "1" ]]; then
+    printf '  Simulation active : correction non appliquée. Touche S du menu pour couper la simulation.\n'
+    return 0
+  fi
+  if [[ "$admin" == "true" ]] && ! tk_is_root; then
+    printf '  Pour appliquer cette correction, relancez avec : sudo bash launch.sh\n'
+    return 0
+  fi
+
+  printf '\n'
+  _tk_paint 36 "  Étape 2 sur 3 : application (le module demande votre confirmation avant d'agir)"
+  tk_intervention "État avant correction : ${id}" "$id" Consultation "${statut} - ${constat}" "$nom" || true
+  tk_run_module "$correction" "$racine" 0 || code=$?
+  if [[ $code -eq 2 ]]; then
+    printf '  Correction non appliquée.\n'
+    return 0
+  fi
+
+  local ligne_origine nouveau
+  ligne_origine="$(tk_module_line "$origine")" || return 0
+  printf '\n'
+  _tk_paint 36 "  Étape 3 sur 3 : revérification"
+  tk_confirm "Refaire la vérification « ${id} » ?" || return 0
+  tk_run_module "$ligne_origine" "$racine" 0 0 "$id" || true
+  nouveau="$(head -n 1 "${TK_LOG_DIR}/resultats-${origine}-verification-${TK_SESSION_ID}.tsv" 2>/dev/null)"
+  if [[ -z "$nouveau" ]]; then
+    printf "  La revérification n'a pas donné de résultat : relancez le diagnostic.\n"
+    return 0
+  fi
+  _tk_champs "$nouveau"
+  tk_intervention "État après correction : ${id}" "$id" Consultation "${TK_CHAMPS[1]} - ${TK_CHAMPS[3]}" "$nom" || true
+  printf '  Avant : %s\n' "$(tk_check_line "$statut" "$constat")"
+  printf '  Après : %s\n' "$(tk_check_line "${TK_CHAMPS[1]}" "${TK_CHAMPS[3]}")"
+  # Met à jour la ligne du point dans les résultats affichés (même point, même module).
+  local l temporaire="${fichier}.nouveau"
+  while IFS= read -r l; do
+    _tk_champs "$l"
+    if [[ "${TK_CHAMPS[0]}" == "$id" && "${TK_CHAMPS[7]:-}" == "$origine" ]]; then
+      printf '%s\t%s\n' "${nouveau%$'\t'*}" "$origine"
+    else
+      printf '%s\n' "$l"
+    fi
+  done < "$fichier" > "$temporaire" && mv -- "$temporaire" "$fichier"
+  return 0
+}
+
+# tk_results_menu <fichier .tsv> <interactif 0|1> [racine] [simulation 0|1] : récapitulatif
+# sur une ligne, puis D (détail), R (ouvrir le rapport), C (corriger) ou Entrée (retour).
+# C n'est affiché que si un point non OK a un module de correction sur cette machine.
 tk_results_menu() {
-  local fichier="$1" interactif="$2" rapport="" choix l id statut categorie constat explication conseils
+  local fichier="$1" interactif="$2" racine="${3:-$TK_LAUNCH_DIR}" simulation="${4:-0}"
+  local rapport="" choix l proposer
   printf '\n'
   _tk_paint 36 "  Bilan : $(tk_check_summary "$fichier")"
   if [[ -r "${fichier%.tsv}.rapport" ]]; then
@@ -234,19 +352,22 @@ tk_results_menu() {
   fi
   [[ "$interactif" == "1" ]] || return 0
   while true; do
-    printf 'Voir le détail (D) · Ouvrir le rapport (R) · Retour (Entrée) : '
+    proposer=""
+    [[ -n "$(tk_correctable "$fichier")" ]] && proposer=" · Corriger (C)"
+    printf 'Voir le détail (D) · Ouvrir le rapport (R)%s · Retour (Entrée) : ' "$proposer"
     IFS= read -r choix || return 0
     choix="${choix// /}"
     case "$choix" in
       '') return 0 ;;
       [dD])
         while IFS= read -r l; do
-          IFS=$'\t' read -r id statut categorie constat explication conseils <<< "$l"
+          _tk_champs "$l"
           printf '  '
-          tk_check_line "$statut" "$constat"
-          [[ "$statut" == "OK" ]] || tk_check_detail "$explication" "$conseils"
+          tk_check_line "${TK_CHAMPS[1]:-}" "${TK_CHAMPS[3]:-}"
+          [[ "${TK_CHAMPS[1]:-}" == "OK" ]] || tk_check_detail "${TK_CHAMPS[4]:-}" "${TK_CHAMPS[5]:-}"
         done < "$fichier"
         ;;
+      [cC]) tk_correct "$fichier" "$racine" "$simulation" ;;
       [rR])
         if [[ -n "$rapport" ]]; then
           _tk_open_path "$rapport"
@@ -314,7 +435,7 @@ tk_quick_scan() {
     [[ ${#titre} -gt 30 ]] && titre="${titre:0:27}..."
     printf '  %s%*s%4d%14d%10d%14d\n' "$titre" "$((30 - ${#titre}))" '' "$ok" "$att" "$crit" "$nv"
   done
-  tk_results_menu "$commun" "$interactif"
+  tk_results_menu "$commun" "$interactif" "$racine" "$simulation"
   return 0
 }
 
@@ -322,7 +443,8 @@ tk_show_help() {
   printf '%s\n' 'Aide' \
     '  0      : bilan rapide, tous les diagnostics N1 en lecture seule, un seul rapport.' \
     '  Numéro : lance le module correspondant dans un processus séparé.' \
-    '  Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport.' \
+    '  Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport,' \
+    '           C = corriger un point (simulation, puis confirmation, puis revérification).' \
     '  Résultats : [ OK ] correct, [ ! ] à surveiller, [ X ] critique, [ i ] information,' \
     '              [ ? ] non vérifié (droits ou élément absent, la raison est indiquée).' \
     '  S      : active ou coupe la simulation (rien n est modifié, tout est journalisé).' \
@@ -368,7 +490,7 @@ tk_menu() {
           IFS=$'\t' read -r id_module _ <<< "${TK_MODULES[$index]}"
           resultats="${TK_LOG_DIR}/resultats-${id_module}-${TK_SESSION_ID}.tsv"
           if [[ -s "$resultats" ]]; then
-            tk_results_menu "$resultats" 1
+            tk_results_menu "$resultats" 1 "$racine" "$simulation"
           else
             printf 'Entrée pour revenir au menu '
             IFS= read -r _ || true
