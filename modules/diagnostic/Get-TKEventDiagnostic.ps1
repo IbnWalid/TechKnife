@@ -141,7 +141,8 @@ function Get-TKEvtLastDate {
 }
 
 # Règles : une par type d'événement. Statut quand des événements existent :
-#   Statut (fixe) ou CritiqueIds (critique si l'un de ces numéros apparaît, sinon Attention)
+#   Statut (fixe) ou CritiqueIds (critique si l'un de ces numéros apparaît, sinon Attention ;
+#   avec RepeteIds : Attention seulement si ces numéros se répètent, sinon Info)
 #   ou CritiqueSiAuMoins (critique à partir de N événements, sinon Attention).
 $script:TKEvtRegles = @(
     @{
@@ -196,10 +197,13 @@ $script:TKEvtRegles = @(
         LogName     = 'System'
         Providers   = @('Microsoft-Windows-WHEA-Logger')
         Ids         = @()
+        # Barème prudent : 18 (fatale) critique ; 17, 19 et 47 (corrigées) à surveiller si elles
+        # se répètent sur la période ; tout autre numéro reste une information.
         CritiqueIds = @(18)
+        RepeteIds   = @(17, 19, 47)
         Quoi        = 'erreur(s) matérielle(s) signalée(s) par le processeur ou la carte mère (WHEA-Logger)'
         OK          = 'Aucune erreur matérielle signalée'
-        Explanation = 'Le matériel (processeur, mémoire, bus PCI Express) a signalé une erreur. Une erreur « corrigée » (par exemple 17 ou 19) n''a pas eu de conséquence mais peut annoncer une panne ; une erreur fatale (18) a arrêté la machine.'
+        Explanation = 'Windows a reçu un signalement du matériel (processeur, mémoire, bus PCI Express). L''événement 18 indique en général une erreur fatale, qui a pu arrêter la machine. Les événements 17, 19 et 47 indiquent en général une erreur corrigée, sans conséquence immédiate ; leur répétition peut annoncer une panne.'
         Advice      = @(
             'Noter le composant cité dans le message (processeur, mémoire, PCI Express).',
             'Vérifier les mises à jour du BIOS et des pilotes de chipset chez le constructeur.',
@@ -292,12 +296,24 @@ function Get-TKEvtRuleCheck {
             -Finding "$($Rule.OK) sur les $Days derniers jours."
     }
     $statut = 'Attention'
+    $conseils = @($Rule.Advice)
     if ($Rule.Statut) {
         $statut = $Rule.Statut
     }
     elseif ($Rule.CritiqueIds) {
         if (@($Events | Where-Object { $Rule.CritiqueIds -contains [int] $_.Id }).Count -gt 0) {
             $statut = 'Critique'
+        }
+        elseif ($Rule.RepeteIds) {
+            # À surveiller seulement si les numéros connus se répètent sur la période.
+            if (@($Events | Where-Object { $Rule.RepeteIds -contains [int] $_.Id }).Count -lt 2) {
+                $statut = 'Info'
+            }
+            $autres = @($Events | Where-Object { $Rule.RepeteIds -notcontains [int] $_.Id } |
+                    ForEach-Object { [int] $_.Id } | Sort-Object -Unique)
+            if ($statut -ne 'Critique' -and $autres.Count -gt 0) {
+                $conseils = @("Relever l'identifiant ($($autres -join ', ')) et son message ; s'il se répète, escalader en N2.") + $conseils
+            }
         }
     }
     elseif ($Rule.CritiqueSiAuMoins -and $nombre -ge $Rule.CritiqueSiAuMoins) {
@@ -308,7 +324,7 @@ function Get-TKEvtRuleCheck {
     }
     return New-TKCheck -Id $Rule.Id -Category 'Événements' -Name $Rule.Name -Status $statut `
         -Finding "$nombre $($Rule.Quoi) en $Days jours, le dernier le $(Get-TKEvtLastDate -Events $Events)." `
-        -Explanation $Rule.Explanation -Advice $Rule.Advice -Data @(Format-TKEvtTable -Events $Events)
+        -Explanation $Rule.Explanation -Advice $conseils -Data @(Format-TKEvtTable -Events $Events)
 }
 
 function Get-TKEvtAppCrashCheck {

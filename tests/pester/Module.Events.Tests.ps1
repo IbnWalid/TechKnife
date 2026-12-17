@@ -66,10 +66,24 @@ Describe 'Get-TKEvtRuleCheck' {
         }
     }
 
-    It 'WHEA : Attention pour une erreur corrigée (17), Critique pour une erreur fatale (18)' {
-        $regle = Get-Regle 'evenements-materiel'
-        (Get-TKEvtRuleCheck -Rule $regle -Events @(Get-EvtFactice -Id 17) -Days 7).Status | Should -Be 'Attention'
-        (Get-TKEvtRuleCheck -Rule $regle -Events @(Get-EvtFactice -Id 18) -Days 7).Status | Should -Be 'Critique'
+    It 'WHEA : <Cas> donne <Attendu>' -ForEach @(
+        @{ Cas = 'une erreur fatale (18)'; Numeros = @(18); Attendu = 'Critique' }
+        @{ Cas = 'une erreur fatale parmi des erreurs corrigées'; Numeros = @(17, 17, 18); Attendu = 'Critique' }
+        @{ Cas = 'une erreur corrigée isolée (17)'; Numeros = @(17); Attendu = 'Info' }
+        @{ Cas = 'une erreur corrigée isolée (19)'; Numeros = @(19); Attendu = 'Info' }
+        @{ Cas = 'une erreur corrigée isolée (47)'; Numeros = @(47); Attendu = 'Info' }
+        @{ Cas = 'des erreurs corrigées répétées'; Numeros = @(17, 47); Attendu = 'Attention' }
+        @{ Cas = 'un autre identifiant, même répété'; Numeros = @(1, 1, 1); Attendu = 'Info' }
+        @{ Cas = 'une seule erreur corrigée et un autre identifiant'; Numeros = @(19, 1); Attendu = 'Info' }
+    ) {
+        $evenements = @($Numeros | ForEach-Object { Get-EvtFactice -Id $_ })
+        (Get-TKEvtRuleCheck -Rule (Get-Regle 'evenements-materiel') -Events $evenements -Days 7).Status | Should -Be $Attendu
+    }
+
+    It 'WHEA : explication prudente ; un autre identifiant est cité, avec escalade N2 si répétitif' {
+        $c = Get-TKEvtRuleCheck -Rule (Get-Regle 'evenements-materiel') -Events @(Get-EvtFactice -Id 1) -Days 7
+        $c.Explanation | Should -Match 'indique en général'
+        ($c.Advice -join ' ') | Should -Match 'Relever l''identifiant \(1\).*escalader en N2'
     }
 
     It 'délais DNS : Info sous le seuil, Attention au-delà' {
