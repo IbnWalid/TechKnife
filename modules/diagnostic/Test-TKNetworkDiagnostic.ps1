@@ -359,12 +359,12 @@ function Get-TKNetApipaCheck {
             -Finding 'Aucune carte n''a d''adresse automatique 169.254.x.x.'
     }
     $noms = ($touchees | ForEach-Object { "$($_.Alias) ($(@($_.Ipv4)[0]))" }) -join ', '
-    return New-TKCheck -Id 'reseau-apipa' -Category 'Adressage' -Name 'Adresse automatique (APIPA)' -Status Critique `
+    return New-TKCheck -Id 'reseau-apipa' -Category 'Adressage' -Name 'Adresse automatique (APIPA)' -Status Critique -Remediation 'Reset-TKNetworkStack' `
         -Finding "Adresse automatique 169.254.x.x sur : $noms." `
         -Explanation 'Windows s''est donné lui-même une adresse 169.254.x.x car aucun serveur DHCP (box, routeur ou serveur) ne lui a attribué d''adresse. Avec cette adresse, le poste ne peut joindre ni Internet ni les serveurs.' `
         -Advice @('Débrancher puis rebrancher le câble, ou se déconnecter puis se reconnecter au Wi-Fi.',
             'Vérifier que la box ou le routeur fonctionne et que d''autres postes obtiennent une adresse.',
-            'Si d''autres postes sont touchés, escalader en N2 (serveur DHCP, étendue pleine). Le renouvellement de l''adresse sera proposé par un module de correction.')
+            'Si d''autres postes sont touchés, escalader en N2 (serveur DHCP, étendue pleine). Si ce poste est le seul touché, la correction « Réinitialiser la pile réseau » redemande une adresse.')
 }
 
 function Get-TKNetGatewayCheck {
@@ -429,12 +429,12 @@ function Get-TKNetResolveCheck {
         return New-TKCheck -Id 'reseau-resolution-internet' -Category 'DNS' -Name 'Résolution de noms Internet' -Status OK `
             -Finding "$Name se résout en $(@($Addresses)[0])."
     }
-    return New-TKCheck -Id 'reseau-resolution-internet' -Category 'DNS' -Name 'Résolution de noms Internet' -Status Critique `
+    return New-TKCheck -Id 'reseau-resolution-internet' -Category 'DNS' -Name 'Résolution de noms Internet' -Status Critique -Remediation 'Clear-TKDnsCache' `
         -Finding "Le nom $Name ne se résout pas ($ErrorText)." `
         -Explanation 'Les serveurs DNS n''ont pas répondu ou ne connaissent pas le nom : les sites web ne s''ouvrent pas, alors que le réseau peut être connecté.' `
         -Advice @('Vérifier que les serveurs DNS configurés sont joignables (une box redémarrée met parfois une minute à répondre).',
             'Comparer avec un autre poste du même réseau : si lui aussi échoue, le problème vient de la box ou du serveur DNS.',
-            'Le vidage du cache DNS sera proposé par un module de correction ; escalader en N2 si le problème persiste.')
+            'Lancer la correction « Vider le cache DNS » ; escalader en N2 si le problème persiste.')
 }
 
 function Get-TKNetDomainResolveCheck {
@@ -457,11 +457,12 @@ function Get-TKNetDomainResolveCheck {
         return New-TKCheck -Id 'reseau-resolution-domaine' -Category 'DNS' -Name 'Résolution du domaine' -Status OK `
             -Finding "Les contrôleurs du domaine $($Domain.Domain) sont trouvés par DNS ($($Targets.Count) réponse(s))."
     }
-    return New-TKCheck -Id 'reseau-resolution-domaine' -Category 'DNS' -Name 'Résolution du domaine' -Status Critique `
+    return New-TKCheck -Id 'reseau-resolution-domaine' -Category 'DNS' -Name 'Résolution du domaine' -Status Critique -Remediation 'Clear-TKDnsCache' `
         -Finding "Les contrôleurs du domaine $($Domain.Domain) ne sont pas trouvés par DNS ($ErrorText)." `
         -Explanation 'Un poste membre d''un domaine trouve ses contrôleurs de domaine grâce au DNS de l''entreprise. S''il n''y arrive pas, l''ouverture de session, les stratégies de groupe et les lecteurs réseau échouent.' `
         -Advice @('Vérifier que le poste est sur le réseau de l''entreprise ou connecté au VPN.',
             'Vérifier que les serveurs DNS configurés sont ceux de l''entreprise, et non ceux de la box ou des DNS publics.',
+            'Après un changement de réseau, lancer la correction « Vider le cache DNS ».',
             'Escalader en N2 si le poste est bien sur le réseau de l''entreprise.')
 }
 
@@ -620,7 +621,7 @@ function Get-TKNetworkChecks {
         @{ Id = 'reseau-cartes'; Category = 'Carte réseau'; Name = 'Cartes réseau actives'; Script = {
                 Get-TKNetAdapterCheck -Adapters @(Get-TKNetAdapterList) }
         },
-        @{ Id = 'reseau-apipa'; Category = 'Adressage'; Name = 'Adresse automatique (APIPA)'; Script = {
+        @{ Id = 'reseau-apipa'; Category = 'Adressage'; Name = 'Adresse automatique (APIPA)'; Remediation = 'Reset-TKNetworkStack'; Script = {
                 Get-TKNetApipaCheck -Configs @(Get-TKNetIpConfig) }
         },
         @{ Id = 'reseau-passerelle'; Category = 'Passerelle'; Name = 'Passerelle par défaut'; Script = {
@@ -634,7 +635,7 @@ function Get-TKNetworkChecks {
         @{ Id = 'reseau-dns-configures'; Category = 'DNS'; Name = 'Serveurs DNS configurés'; Script = {
                 Get-TKNetDnsServerCheck -Configs @(Get-TKNetIpConfig) }
         },
-        @{ Id = 'reseau-resolution-internet'; Category = 'DNS'; Name = 'Résolution de noms Internet'; Script = {
+        @{ Id = 'reseau-resolution-internet'; Category = 'DNS'; Name = 'Résolution de noms Internet'; Remediation = 'Clear-TKDnsCache'; Script = {
                 $adresses = @()
                 $erreur = ''
                 try {
@@ -645,7 +646,7 @@ function Get-TKNetworkChecks {
                 }
                 Get-TKNetResolveCheck -Name $script:TKNetCible -Addresses $adresses -ErrorText $erreur }
         },
-        @{ Id = 'reseau-resolution-domaine'; Category = 'DNS'; Name = 'Résolution du domaine'; Script = {
+        @{ Id = 'reseau-resolution-domaine'; Category = 'DNS'; Name = 'Résolution du domaine'; Remediation = 'Clear-TKDnsCache'; Script = {
                 $domaine = Get-TKNetDomain
                 $cibles = @()
                 $erreur = ''

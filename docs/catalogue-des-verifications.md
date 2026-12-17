@@ -18,8 +18,8 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 | Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |
 |----|-----------|--------------------|--------------|-----------------------|
 | `domaine-canal-securise` | Domaine | Domaine et canal sécurisé | non | - |
-| `domaine-strategies` | Domaine | Stratégies de groupe | non | - |
-| `domaine-heure` | Heure | Décalage d'heure | non | - |
+| `domaine-strategies` | Domaine | Stratégies de groupe | non | Réappliquer les stratégies de groupe (`Update-TKGroupPolicy`) |
+| `domaine-heure` | Heure | Décalage d'heure | non | Synchroniser l'heure (`Sync-TKTime`) |
 | `domaine-lecteurs-reseau` | Session | Lecteurs réseau | non | - |
 | `domaine-profil-temporaire` | Session | Profil de l'utilisateur | non | - |
 
@@ -34,10 +34,10 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 | `evenements-erreurs-disque` | Événements | Erreurs disque | non | - |
 | `evenements-materiel` | Événements | Erreurs matérielles (WHEA) | non | - |
 | `evenements-mises-a-jour` | Événements | Échecs de mise à jour | non | - |
-| `evenements-strategies` | Événements | Échecs de stratégie de groupe | non | - |
-| `evenements-delais-dns` | Événements | Délais DNS dépassés | non | - |
+| `evenements-strategies` | Événements | Échecs de stratégie de groupe | non | Réappliquer les stratégies de groupe (`Update-TKGroupPolicy`) |
+| `evenements-delais-dns` | Événements | Délais DNS dépassés | non | Vider le cache DNS (`Clear-TKDnsCache`) |
 | `evenements-profils-temporaires` | Événements | Profils temporaires | non | - |
-| `evenements-plantages-applications` | Événements | Plantages d'applications | non | - |
+| `evenements-plantages-applications` | Événements | Plantages d'applications | non | Redémarrer l'Explorateur Windows (`Restart-TKExplorer`) |
 
 ## Impression
 
@@ -45,8 +45,8 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 
 | Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |
 |----|-----------|--------------------|--------------|-----------------------|
-| `impression-spouleur` | Spouleur | Spouleur d'impression | non | - |
-| `impression-travaux-bloques` | Files d'attente | Travaux bloqués | non | - |
+| `impression-spouleur` | Spouleur | Spouleur d'impression | non | Débloquer l'impression (`Repair-TKPrintSpooler`) |
+| `impression-travaux-bloques` | Files d'attente | Travaux bloqués | non | Débloquer l'impression (`Repair-TKPrintSpooler`) |
 | `impression-imprimante-defaut` | Imprimantes | Imprimante par défaut | non | - |
 | `impression-imprimantes-ports` | Imprimantes | Imprimantes et ports | non | - |
 
@@ -93,11 +93,11 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 | Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |
 |----|-----------|--------------------|--------------|-----------------------|
 | `reseau-cartes` | Carte réseau | Cartes réseau actives | non | - |
-| `reseau-apipa` | Adressage | Adresse automatique (APIPA) | non | - |
+| `reseau-apipa` | Adressage | Adresse automatique (APIPA) | non | Réinitialiser la pile réseau (`Reset-TKNetworkStack`) |
 | `reseau-passerelle` | Passerelle | Passerelle par défaut | non | - |
 | `reseau-dns-configures` | DNS | Serveurs DNS configurés | non | - |
-| `reseau-resolution-internet` | DNS | Résolution de noms Internet | non | - |
-| `reseau-resolution-domaine` | DNS | Résolution du domaine | non | - |
+| `reseau-resolution-internet` | DNS | Résolution de noms Internet | non | Vider le cache DNS (`Clear-TKDnsCache`) |
+| `reseau-resolution-domaine` | DNS | Résolution du domaine | non | Vider le cache DNS (`Clear-TKDnsCache`) |
 | `reseau-hosts` | DNS | Fichier hosts | non | - |
 | `reseau-https-sortant` | Internet | Connexion HTTPS sortante | non | - |
 | `reseau-proxy` | Internet | Proxy | non | - |
@@ -127,8 +127,8 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 
 | Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |
 |----|-----------|--------------------|--------------|-----------------------|
-| `stockage-espace` | Espace disque | Espace libre des volumes | non | - |
-| `stockage-dossiers-volumineux` | Espace disque | Dossiers volumineux | non | - |
+| `stockage-espace` | Espace disque | Espace libre des volumes | non | Nettoyage des fichiers temporaires (`Clear-TKTempFiles`) |
+| `stockage-dossiers-volumineux` | Espace disque | Dossiers volumineux | non | Nettoyage des fichiers temporaires (`Clear-TKTempFiles`) |
 | `stockage-sante-disques` | Disques physiques | Santé des disques | non | - |
 | `stockage-usure-temperature` | Disques physiques | Usure et température | recommandés | - |
 | `stockage-bitlocker` | Chiffrement | BitLocker par volume | non | - |
@@ -143,7 +143,7 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 | `serveur-uptime` | Démarrage | Temps depuis le démarrage | non | - |
 | `serveur-redemarrage-attente` | Redémarrage | Redémarrage en attente | non | - |
 | `serveur-services-arretes` | Services | Services automatiques arrêtés | non | - |
-| `serveur-espace` | Espace disque | Espace libre des volumes | non | - |
+| `serveur-espace` | Espace disque | Espace libre des volumes | non | Nettoyage des fichiers temporaires (`Clear-TKTempFiles`) |
 | `serveur-certificats` | Certificats | Certificats de l'ordinateur | non | - |
 | `serveur-taches-echec` | Tâches planifiées | Tâches planifiées en échec | non | - |
 | `serveur-partages` | Partages | Partages et sessions | recommandés | - |

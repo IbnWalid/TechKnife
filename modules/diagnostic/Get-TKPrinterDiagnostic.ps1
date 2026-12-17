@@ -15,7 +15,7 @@
     Vérifications : service Spouleur d'impression, travaux bloqués dans les files d'attente
     (anciens ou en erreur), imprimante par défaut (présente, en ligne), liste des imprimantes
     et de leurs ports (adresse des imprimantes réseau). Aucun travail n'est supprimé et
-    aucun service n'est relancé : ces actions seront proposées par un module de correction.
+    aucun service n'est relancé : c'est le rôle du module « Débloquer l'impression ».
 .PARAMETER DryRun
     Sans effet : le module ne fait que lire.
 .PARAMETER Force
@@ -94,13 +94,16 @@ function Get-TKImpSpoolerCheck {
             -Finding 'Le service Spouleur d''impression fonctionne.'
     }
     $constat = "Le service Spouleur d'impression est arrêté (démarrage : $($Service.StartMode), code de sortie : $($Service.ExitCode))."
-    $conseils = @('Le redémarrage du spouleur sera proposé par un module de correction ; en attendant, un redémarrage du poste le relance.',
+    $correction = 'Repair-TKPrintSpooler'
+    $conseils = @('Lancer la correction « Débloquer l''impression », qui relance le spouleur.',
         'S''il s''arrête à nouveau tout seul, un pilote d''imprimante défectueux est probable : escalader en N2.')
     if ([string] $Service.StartMode -eq 'Disabled') {
+        # Désactivation peut-être volontaire : aucune correction automatique.
+        $correction = ''
         $conseils = @('Demander pourquoi le service a été désactivé (certains serveurs le désactivent volontairement par sécurité).',
             'Sur un poste de travail qui doit imprimer, escalader en N2 pour le réactiver.')
     }
-    return New-TKCheck -Id 'impression-spouleur' -Category 'Spouleur' -Name 'Spouleur d''impression' -Status Critique -Finding $constat `
+    return New-TKCheck -Id 'impression-spouleur' -Category 'Spouleur' -Name 'Spouleur d''impression' -Status Critique -Finding $constat -Remediation $correction `
         -Explanation 'Le spouleur reçoit les documents à imprimer et les envoie aux imprimantes. Arrêté, plus aucune impression ne part et la liste des imprimantes peut paraître vide.' `
         -Advice $conseils
 }
@@ -135,12 +138,12 @@ function Get-TKImpJobCheck {
             -Finding "$($Jobs.Count) travail(aux) en cours d'impression, aucun bloqué." -Data $donnees
     }
     $imprimantes = @($bloques | ForEach-Object { $_.Imprimante } | Select-Object -Unique)
-    return New-TKCheck -Id 'impression-travaux-bloques' -Category 'Files d''attente' -Name 'Travaux bloqués' -Status Attention `
+    return New-TKCheck -Id 'impression-travaux-bloques' -Category 'Files d''attente' -Name 'Travaux bloqués' -Status Attention -Remediation 'Repair-TKPrintSpooler' `
         -Finding "$($bloques.Count) travail(aux) bloqué(s) (plus de $minutes minutes ou en erreur) sur : $($imprimantes -join ', ')." `
         -Explanation 'Un document bloqué en tête de file empêche souvent tous les suivants de s''imprimer : l''utilisateur relance l''impression, et la file s''allonge.' `
         -Advice @('Vérifier l''imprimante : allumée, papier, bourrage, message sur son écran.',
             'Avec l''accord de l''utilisateur, annuler le document bloqué depuis la file d''attente (Paramètres > Imprimantes > Ouvrir la file d''attente).',
-            'Si l''annulation reste « en cours de suppression », le vidage de la file sera proposé par un module de correction.') -Data $donnees
+            'Si l''annulation reste « en cours de suppression », lancer la correction « Débloquer l''impression » : elle vide toutes les files du poste.') -Data $donnees
 }
 
 function Get-TKImpDefaultCheck {
@@ -214,10 +217,10 @@ function Get-TKPrinterChecks {
     [CmdletBinding()]
     param()
     @(
-        @{ Id = 'impression-spouleur'; Category = 'Spouleur'; Name = 'Spouleur d''impression'; Script = {
+        @{ Id = 'impression-spouleur'; Category = 'Spouleur'; Name = 'Spouleur d''impression'; Remediation = 'Repair-TKPrintSpooler'; Script = {
                 Get-TKImpSpoolerCheck -Service (Get-TKImpSpooler) }
         },
-        @{ Id = 'impression-travaux-bloques'; Category = 'Files d''attente'; Name = 'Travaux bloqués'; Script = {
+        @{ Id = 'impression-travaux-bloques'; Category = 'Files d''attente'; Name = 'Travaux bloqués'; Remediation = 'Repair-TKPrintSpooler'; Script = {
                 Get-TKImpJobCheck -Jobs @(Get-TKImpJob) }
         },
         @{ Id = 'impression-imprimante-defaut'; Category = 'Imprimantes'; Name = 'Imprimante par défaut'; Script = {
