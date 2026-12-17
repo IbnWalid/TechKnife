@@ -57,7 +57,7 @@ bash launch.sh --module tk-server-health
 | `Q` | Quitte. Sous Windows, propose le résumé de l'intervention pour le client |
 
 Marqueurs : `[ADMIN]` droits administrateur requis, `[MODIFIE]` peut modifier le système (toujours
-après simulation et confirmation). Les modules `[ADMIN]` apparaissent en gris quand la session n'a pas
+après simulation et confirmation). Les corrections sont regroupées à la fin du menu, après les diagnostics. Les modules `[ADMIN]` apparaissent en gris quand la session n'a pas
 ces droits.
 
 Après un diagnostic, un récapitulatif s'affiche :
@@ -66,6 +66,7 @@ Après un diagnostic, un récapitulatif s'affiche :
 |---|---|
 | `D` | Détail de chaque point : constat, explication, conseils numérotés |
 | `R` | Ouvre le rapport (HTML sous Windows, texte sous Linux) |
+| `C` | Corrige un point (affiché seulement si une correction existe : voir « Corriger un problème ») |
 | Entrée | Retour au menu |
 
 ## Lire un diagnostic
@@ -128,9 +129,65 @@ temporaire et affiche le chemin utilisé. En quittant avec `Q`, il propose de su
 - Les rapports peuvent contenir des noms de machines, d'utilisateurs ou d'imprimantes. Remettez-les
   au client et ne les conservez pas au-delà de ce qui est convenu avec lui.
 
+## Corriger un problème
+
+Les diagnostics ne modifient rien : ils expliquent et conseillent. Pour certains constats, une
+**correction** existe. Elle est indiquée dans la colonne « Correction disponible » du
+[catalogue](catalogue-des-verifications.md) et décrite dans [corrections.md](corrections.md)
+(ce qu'elle fait, son risque, comment revenir en arrière, les droits nécessaires).
+
+L'enchaînement est toujours le même : **diagnostic, correction, revérification**.
+
+### Exemple : disque système presque plein
+
+1. Lancez « Stockage et santé des disques ». Le récapitulatif propose `C` parce qu'un point a une correction :
+
+   ```
+   Stockage et santé des disques : 1 critique, 4 OK
+   Voir le détail (D) · Ouvrir le rapport (R) · Corriger (C) · Retour (Entrée)
+   ```
+
+2. Tapez `C`. TechKnife liste les points corrigeables et la correction de chacun :
+
+   ```
+   Corrections disponibles
+       1. [ X ]  Espace libre faible : C: 3,1 Go libres (3 %).
+                 Correction : [N1] Nettoyage des fichiers temporaires [MODIFIE]
+   Numéro du point à corriger (Entrée = aucun) : 1
+   ```
+
+3. **Étape 1 sur 3, simulation** : la correction décrit ce qu'elle ferait, avec l'impact et un
+   aperçu (« 1 248 fichier(s) de plus de 7 jours, 4,3 Go »). Rien n'est modifié.
+4. **Étape 2 sur 3, application** : la correction affiche à nouveau son plan et demande
+   « Appliquer « Nettoyage des fichiers temporaires » ? (o/N) ». La corbeille, elle, fait l'objet
+   d'une question à part : demandez à l'utilisateur. À la fin : « 4,2 Go libérés sur C: ».
+5. **Étape 3 sur 3, revérification** : TechKnife propose de refaire **seulement** la vérification
+   concernée et affiche le résultat :
+
+   ```
+   Avant : [ X ]  Espace libre faible : C: 3,1 Go libres (3 %).
+   Après : [ OK ] C: 7,3 Go libres (7 %).
+   ```
+
+L'état avant et l'état après sont inscrits au journal d'intervention, avec chaque action. Le
+résumé remis au client les montre dans la partie « Ce qui a été modifié ».
+
+### Bon à savoir
+
+- Si la **simulation est active** (touche `S`), la correction s'arrête après l'étape 1.
+- Une correction `[ADMIN]` lancée sans les droits fait sa simulation, puis demande de relancer
+  TechKnife en tant qu'administrateur (`sudo bash launch.sh` sous Linux).
+- Si un prérequis manque (poste hors domaine, service désactivé…), la simulation le dit et rien
+  n'est appliqué.
+- TechKnife ne redémarre jamais la machine et ne ferme jamais la session. Quand un redémarrage
+  est nécessaire (réinitialisation de la pile réseau), il l'annonce : c'est à vous de choisir le moment.
+- La réinitialisation de la pile réseau refuse de s'exécuter depuis une session à distance : vous
+  perdriez la main sur la machine.
+- Les corrections se lancent aussi seules, par le menu ou en ligne de commande :
+  `.\Launch.ps1 -Module Clear-TKTempFiles -DryRun`, `sudo bash launch.sh --module tk-cleanup --dry-run`.
+
 ## Que faire ensuite
 
-Les diagnostics ne corrigent rien : ils expliquent et conseillent. Quand un conseil dépasse le
-niveau N1 (contrôleur de domaine, serveur DHCP, pare-feu, matériel), il dit « Escalader en N2 ».
-Les modules de correction (nettoyage, réinitialisation réseau…) passeront toujours par la
-simulation puis par une confirmation.
+Quand un conseil dépasse le niveau N1 (contrôleur de domaine, serveur DHCP, pare-feu, matériel),
+il dit « Escalader en N2 ». Les corrections N2 (Windows Update, intégrité de Windows) sont
+longues ou délicates : lisez leur fiche dans [corrections.md](corrections.md) avant de les lancer.

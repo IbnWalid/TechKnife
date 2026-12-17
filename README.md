@@ -31,6 +31,8 @@ Sans menu : `.\Launch.ps1 -List` pour la liste, `.\Launch.ps1 -Module Get-TKSyst
 
 - **Simulation d'abord** : toute action qui modifie le système passe par le mode simulation
   (`-DryRun` / `--dry-run`, ou `S` dans le menu) puis par une confirmation explicite.
+  Les corrections n'effacent rien hors des dossiers prévus, ne suivent aucun lien ni jonction,
+  et ne redémarrent jamais la machine.
 - **Journal d'intervention** : chaque consultation, modification ou simulation est notée dans
   `logs/intervention-<session>.jsonl` (une ligne JSON par action). En quittant le menu Windows,
   TechKnife propose un résumé lisible par le client (HTML ou texte) en trois parties :
@@ -44,7 +46,8 @@ Sans menu : `.\Launch.ps1 -List` pour la liste, `.\Launch.ps1 -Module Get-TKSyst
 ## Modules inclus
 
 12 diagnostics en lecture seule (88 vérifications, détaillées dans le
-[catalogue des vérifications](docs/catalogue-des-verifications.md)) et deux fiches d'inventaire.
+[catalogue des vérifications](docs/catalogue-des-verifications.md)), deux fiches d'inventaire et
+11 corrections.
 Chaque vérification donne un statut (OK, Info, À surveiller, Critique, Non vérifiée), un constat,
 une explication en français clair et des conseils numérotés.
 
@@ -65,6 +68,25 @@ une explication en français clair et des conseils numérotés.
 | Fiche système | Windows | N1 | Inventaire : OS, processeur, mémoire, démarrage, disques, réseau |
 | Fiche système Linux | Linux | N1 | Inventaire, même périmètre |
 
+**Corrections** : après un diagnostic, la touche `C` propose la correction d'un point. Elle se lance
+d'abord en simulation, s'applique après confirmation, puis la vérification concernée est refaite pour
+montrer l'état avant et après. Chaque correction est décrite (risque, retour en arrière, droits) dans
+[corrections.md](docs/corrections.md).
+
+| Correction | Plateforme | Niveau | Ce qu'elle fait |
+|---|---|---|---|
+| Nettoyage des fichiers temporaires | Windows | N1 | Fichiers temporaires anciens, cache de distribution, corbeille (question à part) ; jamais Téléchargements ni Documents |
+| Vider le cache DNS | Windows | N1 | Vide le cache, teste la résolution avant et après |
+| Débloquer l'impression | Windows | N1 | Arrête le spouleur, purge la file, le relance et contrôle |
+| Synchroniser l'heure | Windows | N1 | `w32tm /resync`, écart avant et après |
+| Réappliquer les stratégies de groupe | Windows | N1 | `gpupdate /force`, sans déconnexion ni redémarrage |
+| Redémarrer l'Explorateur Windows | Windows | N1 | Barre des tâches figée ; prévient avant de fermer les fenêtres |
+| Réinitialiser la pile réseau | Windows | N1 | Winsock, IP, bail DHCP, cache DNS ; configuration sauvegardée, refus à distance |
+| Réparer Windows Update | Windows | N2 | Services arrêtés, dossiers de travail renommés (rien n'est supprimé), services relancés |
+| Vérifier l'intégrité de Windows | Windows | N2 | DISM CheckHealth, ScanHealth, RestoreHealth (question à part), puis SFC |
+| Nettoyage Linux | Linux | N1 | `apt-get clean`, anciens journaux ; anciens noyaux seulement listés |
+| Redémarrer un service en échec | Linux | N1 | Journal du service avant, redémarrage, état après |
+
 **Bilan rapide** (touche `0`, `-QuickScan` ou `--quick-scan`) : tous les diagnostics N1 à la suite, puis
 un seul rapport (résumé pour le dirigeant, points critiques, points à surveiller, détail).
 
@@ -82,6 +104,9 @@ machine locale, afficheront un bandeau d'autorisation et demanderont une confirm
 
 Copiez `templates/Module-Template.ps1` ou `templates/module-template.sh` dans `modules/<catégorie>/` et
 adaptez l'en-tête `.TOOLKIT` : le launcher le découvre tout seul, sans modification.
+Une correction décrit son plan (étapes, impact, mesure, retour en arrière) et le confie à
+`Invoke-TKRemediation` (ou aux fonctions `tk_plan`, `tk_plan_confirm`, `tk_run` en Bash). Un test de
+contrat contrôle automatiquement chaque nouvelle correction (voir `modules/correction/` et DEC-021).
 Les modèles sont commentés et respectent le contrat (paramètres `-DryRun`, `-Force`, `-Report`, codes retour
 0 / 1 / 2, journal d'intervention). Le launcher transmet au module `TK_SESSION_ID`, `TK_ROOT`, `TK_MODULE`
 et `TK_DRY_RUN`.
@@ -97,7 +122,7 @@ templates/               modèles de module
 logs/, reports/          créés à l'exécution (non versionnés)
 tests/, tools/           tests Pester et bats, vérification, génération du catalogue
 config/                  seuils réglables (seuils.psd1 Windows, seuils.conf Linux)
-docs/                    guide utilisateur, catalogue des vérifications (généré), FAQ, décisions
+docs/                    guide utilisateur, catalogue (généré), corrections, FAQ, décisions
 ```
 
 ## Vérifier le code

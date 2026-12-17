@@ -9,7 +9,7 @@ une explication et des conseils. Sans les droits indiqués, elle reste utile mai
 
 Colonne « Droits admin » : *non* (lecture normale), *recommandés* (lecture complète avec droits administrateur ou root), *oui* (module réservé aux administrateurs).
 
-Colonne « Correction disponible » : module proposé par la touche `C` quand le point n'est pas OK. Il se lance d'abord en simulation, puis demande une confirmation.
+Colonne « Correction disponible » : module proposé par la touche `C` quand le point n'est pas OK. Il se lance d'abord en simulation, puis demande une confirmation. Ce que fait chaque correction : [corrections.md](corrections.md).
 
 ## Domaine, heure et session
 

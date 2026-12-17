@@ -19,9 +19,15 @@
 - [x] Export du journal d'intervention côté Bash, nettoyage du repli en fin de session
 - [x] Guide utilisateur et catalogue des vérifications généré
 
+## Corrections (mission 04)
+- [x] Lien diagnostic → correction → revérification (touche `C`), colonne du catalogue
+- [x] Moteur commun et contrat testé des corrections (chemins sûrs, plan, simulation, avant / après)
+- [x] Sept corrections N1 Windows, deux corrections N2 Windows
+- [x] Deux corrections Linux (nettoyage, service en échec)
+- [x] `docs/corrections.md`, « Corriger un problème » dans le guide utilisateur
+
 ## Prochaines étapes
-- [ ] Modules de correction (mission 04) : nettoyage, réinitialisation réseau, vidage du cache DNS,
-      toujours avec simulation puis confirmation
+- [ ] Essais réels des corrections réseau, Windows Update et DISM/SFC dans une machine virtuelle jetable
 - [ ] Documentation : `docs/creer-un-module.md`, `docs/usage-responsable.md`
 - [ ] `CONTRIBUTING.md`, `SECURITY.md`
 - [ ] Vérification des ports ouverts sur la machine locale (bandeau d'autorisation, confirmation)
