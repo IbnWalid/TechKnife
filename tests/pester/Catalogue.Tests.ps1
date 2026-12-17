@@ -24,6 +24,10 @@ Describe 'Catalogue des vérifications' {
     It 'chaque module Bash déclare en .CHECK exactement les vérifications qu''il enregistre' {
         foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $script:Racine 'modules') 'linux') -Filter '*.sh')) {
             $lignes = [System.IO.File]::ReadAllLines($f.FullName)
+            # Seuls les diagnostics enregistrent des vérifications (une correction peut citer « linux-image »).
+            if (-not ($lignes -match 'tk_diagnostic_begin')) {
+                continue
+            }
             $declares = @($lignes | Where-Object { $_ -match '^# \.CHECK ([a-z0-9-]+)' } | ForEach-Object { $Matches[1] } | Sort-Object -Unique)
             $code = ($lignes | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
             $utilises = @([regex]::Matches($code, '\blinux-[a-z0-9-]+\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)

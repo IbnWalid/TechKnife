@@ -52,6 +52,8 @@
     DossierVolumineuxAttentionMo       = 5000
     # Nettoyage : seuls les fichiers temporaires de plus de N jours sont supprimés.
     NettoyageAncienneteJours           = 7
+    # Nettoyage Linux : journaux systemd conservés N jours (journalctl --vacuum-time).
+    JournauxConservationJours          = 30
     # Programmes lancés au démarrage de la session.
     ProgrammesDemarrageAttention       = 15
     # Travaux d'impression bloqués depuis plus de N minutes.

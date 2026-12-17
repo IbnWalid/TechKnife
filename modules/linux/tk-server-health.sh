@@ -9,12 +9,12 @@
 # Description: Services en échec, charge, mémoire, disques et inodes, erreurs du journal, OOM, heure, mises à jour, ports en écoute, réglages SSH.
 # .ENDTOOLKIT
 #
-# Vérifications (catalogue : id | catégorie | ce qui est vérifié | droits administrateur) :
-# .CHECK linux-services-echec | Services | Services systemd en échec | non
+# Vérifications (catalogue : id | catégorie | ce qui est vérifié | droits administrateur | correction) :
+# .CHECK linux-services-echec | Services | Services systemd en échec | non | tk-restart-service
 # .CHECK linux-charge | Processeur | Charge moyenne par processeur | non
 # .CHECK linux-memoire | Mémoire | Mémoire disponible | non
 # .CHECK linux-echange | Mémoire | Espace d'échange (swap) | non
-# .CHECK linux-disques | Stockage | Espace libre des systèmes de fichiers locaux | non
+# .CHECK linux-disques | Stockage | Espace libre des systèmes de fichiers locaux | non | tk-cleanup
 # .CHECK linux-inodes | Stockage | Inodes libres | non
 # .CHECK linux-journal-erreurs | Journal | Erreurs du journal depuis le démarrage | recommandés (groupe adm)
 # .CHECK linux-oom | Mémoire | Processus arrêtés faute de mémoire (OOM) | recommandés (groupe adm)
@@ -178,7 +178,7 @@ sh_eval_units() {
   fi
   tk_check linux-services-echec Attention "${n} service(s) systemd en échec : $(head -n 5 <<< "$liste" | paste -sd ',' - | sed 's/,/, /g')." \
     "Un service en échec s'est arrêté sur une erreur ou n'a pas pu démarrer : la fonction qu'il assure (site web, base de données, sauvegarde...) peut être indisponible." \
-    "Lire la cause avec « systemctl status <service> » et « journalctl -u <service> -b »|Ne relancer le service qu'après avoir compris l'erreur|Escalader en N2 s'il s'agit d'un service métier" "Services"
+    "Lire la cause avec « systemctl status <service> » et « journalctl -u <service> -b »|Ne relancer le service qu'après avoir compris l'erreur (correction « Redémarrer un service en échec », qui montre son journal d'abord)|Escalader en N2 s'il s'agit d'un service métier" "Services" "tk-restart-service"
 }
 
 sh_eval_charge() {
@@ -256,7 +256,7 @@ sh_eval_echange() {
 # sh_eval_df <id> <nom> <sortie df> <seuil attention> <seuil critique> <unité>
 sh_eval_df() {
   local id="$1" nom="$2" sortie="$3" att="$4" crit="$5" unite="$6"
-  local ligne fs taille _u _l pct point libre pire=OK resume="" n=0
+  local ligne fs taille _u _l pct point libre pire=OK resume="" n=0 conseils_nettoyage=""
   local -a alertes=()
   while IFS= read -r ligne; do
     read -r fs taille _u _l pct point <<< "$ligne"
@@ -283,11 +283,16 @@ sh_eval_df() {
     tk_check "$id" OK "${nom} libre : ${resume}." "" "" "Stockage"
     return
   fi
-  local liste
+  local liste correction=""
   liste="$(printf '%s, ' "${alertes[@]}")"
+  # Le nettoyage libère de la place dans /var (cache des paquets, journaux).
+  if [[ "$id" == "linux-disques" && ", ${liste}" =~ ,\ (/|/var)\  ]]; then
+    correction="tk-cleanup"
+    conseils_nettoyage="Lancer la correction « Nettoyage Linux » (cache des paquets, anciens journaux)|"
+  fi
   tk_check "$id" "$pire" "${nom} faible : ${liste%, }." \
     "Un système de fichiers plein (${unite}) empêche d'écrire : journaux perdus, base de données ou service web en erreur, mises à jour impossibles. Seuils : à surveiller sous ${att} %, critique sous ${crit} %." \
-    "Repérer ce qui occupe la place avec « du -xh --max-depth=1 <point> », puis trier le résultat par taille|Vérifier la taille des journaux (/var/log) et de leur rotation|Escalader en N2 avant de supprimer des fichiers de données" "Stockage"
+    "${conseils_nettoyage}Repérer ce qui occupe la place avec « du -xh --max-depth=1 <point> », puis trier le résultat par taille|Vérifier la taille des journaux (/var/log) et de leur rotation|Escalader en N2 avant de supprimer des fichiers de données" "Stockage" "$correction"
 }
 
 sh_eval_journal() {

@@ -737,3 +737,75 @@ tk_check_report() {
   } > "$rapport" || return 1
   printf '%s\n' "$rapport"
 }
+
+# --- Corrections (modules « ModifiesSystem: true ») ----------------------------
+# Déroulé commun (docs/decisions.md, DEC-021) : prérequis (tk_require_root), plan affiché
+# avec l'impact de chaque étape (tk_plan), confirmation unique (tk_plan_confirm), chaque
+# action par tk_run (journal d'intervention), mesure avant / après (tk_free_bytes, tk_size).
+
+# tk_size <octets> : taille lisible en français (« 4,2 Go », « 512 Mo »).
+tk_size() {
+  LC_ALL=C awk -v o="${1:-0}" 'BEGIN {
+    u = "Ko"; v = o / 1024
+    if (o >= 1073741824) { u = "Go"; v = o / 1073741824 } else if (o >= 1048576) { u = "Mo"; v = o / 1048576 }
+    s = sprintf("%.1f", v); sub(/\.0$/, "", s); sub(/\./, ",", s); print s " " u
+  }'
+}
+
+# tk_free_bytes <chemin> : octets libres du système de fichiers qui contient ce chemin.
+tk_free_bytes() {
+  df -P -B1 -- "$1" 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+# tk_require_root : code 2 sans droits root ; en simulation, simple avertissement (code 0).
+tk_require_root() {
+  tk_is_root && return 0
+  if [[ "${TK_DRY_RUN:-0}" == "1" ]]; then
+    tk_log WARNING "Pour appliquer cette correction, il faudra la relancer avec sudo."
+    return 0
+  fi
+  tk_log WARNING "Droits root requis : relancez avec « sudo bash launch.sh »."
+  return 2
+}
+
+# tk_plan <titre> <retour en arrière> <étape[|impact]>... : affiche ce qui va être fait.
+tk_plan() {
+  local titre="$1" retour="$2" etape n=0
+  shift 2
+  [[ "${TK_DRY_RUN:-0}" == "1" ]] && titre+=" - SIMULATION, rien ne sera modifié"
+  printf '\n  %s\n  Ce qui va être fait :\n' "$titre"
+  for etape in "$@"; do
+    n=$((n + 1))
+    printf '    %d. %s\n' "$n" "${etape%%|*}"
+    [[ "$etape" == *"|"* ]] && printf '       Impact : %s\n' "${etape#*|}"
+  done
+  [[ -n "$retour" ]] && printf '  Retour en arrière : %s\n' "$retour"
+  printf '\n'
+  return 0
+}
+
+# tk_plan_confirm <titre> : une seule confirmation pour tout le plan (aucune en simulation).
+# Acceptée : TK_FORCE=1, pour que tk_run ne repose pas la question à chaque étape.
+# Refusée : code 2, rien n'est modifié.
+tk_plan_confirm() {
+  [[ "${TK_DRY_RUN:-0}" == "1" ]] && return 0
+  if tk_confirm "Appliquer « $1 » ?"; then
+    TK_FORCE=1
+    return 0
+  fi
+  tk_log INFO "Correction annulée : rien n'a été modifié."
+  return 2
+}
+
+# tk_remediation_report <titre> <ligne>... : rapport texte d'une correction ; affiche son chemin.
+tk_remediation_report() {
+  local titre="$1" fichier
+  shift
+  [[ "${TK_DRY_RUN:-0}" == "1" ]] && titre="Simulation : ${titre}"
+  fichier="${TK_REPORT_DIR}/rapport-$(_tk_slug "$titre")-${TK_SESSION_ID}.txt"
+  {
+    printf '%s\n' "$titre" "Machine : $(hostname 2>/dev/null) - $(date '+%d/%m/%Y %H:%M') - TechKnife $(tk_version) - session ${TK_SESSION_ID}" ""
+    printf '%s\n' "$@"
+    printf '\nJournal d'"'"'intervention : %s\n' "${TK_LOG_DIR}/intervention-${TK_SESSION_ID}.jsonl"
+  } > "$fichier" && tk_log INFO "Rapport : ${fichier}"
+}
