@@ -85,6 +85,10 @@ Un statut « Non vérifiée » n'est pas une erreur de TechKnife. Il dit honnêt
 être lu. Une vérification qui échoue ne fait jamais planter le module, et un module qui plante ne
 fait jamais tomber le menu.
 
+Sous Linux, si PowerShell 7 est installé, le menu peut aussi proposer des modules PowerShell
+compatibles. Ils affichent eux-mêmes leurs vérifications et écrivent leur rapport, mais le
+récapitulatif avec `D` et `R` n'est proposé que pour les modules Bash.
+
 Les seuils (espace disque, ancienneté des mises à jour, nombre d'erreurs…) sont réglables dans
 `config/seuils.psd1` (Windows) et `config/seuils.conf` (Linux). Les deux fichiers portent les mêmes noms.
 
@@ -102,7 +106,8 @@ Il produit **un seul rapport**, dans cet ordre :
 2. **Points critiques**, puis **points à surveiller**, chacun avec son explication et ses conseils.
 3. **Détail des vérifications**, avec une colonne « Module » qui indique d'où vient chaque ligne.
 
-Le diagnostic « Santé d'un serveur Windows » (niveau N2) n'en fait pas partie. Lancez-le à part, sur un serveur.
+Sur un **Windows Server**, la bannière affiche « Serveur » et le bilan rapide ajoute le diagnostic
+« Santé d'un serveur Windows » (niveau N2). Sur un poste de travail, il n'en fait pas partie.
 
 ## Où sont les fichiers
 
