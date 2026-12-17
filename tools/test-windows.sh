@@ -66,6 +66,13 @@ verifier_pester() {
   fi
 }
 
+# chemin_pester_51 : dossier du Pester 6 installé pour Windows PowerShell 5.1 (vide si absent).
+chemin_pester_51() {
+  powershell.exe -NoProfile -NonInteractive -Command \
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Module -ListAvailable -Name Pester | Where-Object { \$_.Version -ge [version]'6.0' } | Sort-Object Version -Descending | Select-Object -First 1 -ExpandProperty ModuleBase" \
+    < /dev/null 2>/dev/null | tr -d '\r' | head -n 1
+}
+
 main() {
   set -euo pipefail
   verifier_interop || exit 2
@@ -90,11 +97,19 @@ main() {
 # lancer_moteurs <script_win> : lance Invoke-Tests.ps1 sous chaque moteur Windows.
 # Renvoie 1 si un moteur échoue. Les moteurs sans Pester 6 sont signalés puis ignorés.
 lancer_moteurs() {
-  local script_win="$1" statut=0 moteur code
+  local script_win="$1" statut=0 moteur code pester option
   while IFS= read -r moteur; do
-    if [[ "$moteur" != "powershell.exe" ]] && ! verifier_pester "$moteur"; then
-      echo "${moteur} ignoré : Pester 6 absent pour ce moteur." >&2
-      continue
+    option=""
+    if [[ "$moteur" != "powershell.exe" ]] && ! verifier_pester "$moteur" 2>/dev/null; then
+      # PowerShell 7 ne lit pas les modules de l'utilisateur de 5.1 : on lui indique le
+      # dossier du Pester 6 déjà présent (lecture seule, rien n'est installé ni copié).
+      pester="$(chemin_pester_51)"
+      if [[ -z "$pester" ]]; then
+        echo "${moteur} ignoré : Pester 6 absent pour ce moteur." >&2
+        continue
+      fi
+      echo "${moteur} : Pester 6 pris dans ${pester}"
+      option=" -PesterPath '${pester//\'/\'\'}'"
     fi
     printf '\n===== %s =====\n' "$moteur"
     code=0
@@ -103,7 +118,7 @@ lancer_moteurs() {
     # < /dev/null : powershell.exe lit l'entrée standard ; sans cela il avale la liste des
     # moteurs de la boucle et les moteurs suivants (pwsh.exe) ne sont jamais lancés.
     "$moteur" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
-      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '${script_win}'; exit \$LASTEXITCODE" \
+      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '${script_win}'${option}; exit \$LASTEXITCODE" \
       < /dev/null || code=$?
     if [[ $code -ne 0 ]]; then
       statut=1
