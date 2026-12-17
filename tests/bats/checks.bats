@@ -160,3 +160,9 @@ setup() {
   [[ "$output" == *"Constat B"* ]]
   [ "$(wc -l < "$(tk_check_file)")" -eq 1 ]
 }
+
+@test "tk_size : tailles lisibles en français" {
+  [ "$(tk_size 4509715661)" = "4,2 Go" ]
+  [ "$(tk_size 5242880)" = "5 Mo" ]
+  [ "$(tk_size 2048)" = "2 Ko" ]
+}
