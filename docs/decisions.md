@@ -67,3 +67,9 @@ Chaque entrée : Pourquoi / Alternatives / Compromis.
 - **Pourquoi** : sur un Windows Server (`Win32_OperatingSystem.ProductType` différent de 1), le bilan doit inclure la santé du serveur. Le module le déclare lui-même dans son en-tête avec la ligne facultative `QuickScan: Server`.
 - **Alternatives** : nommer le module dans le launcher (contraire à la règle « ajouter un outil sans toucher au launcher ») ; passer le module en N1 (il apparaîtrait dans le bilan de tous les postes).
 - **Compromis** : certaines vérifications (espace disque, temps depuis le démarrage) apparaissent deux fois dans le bilan d'un serveur, avec leur module d'origine.
+
+## DEC-021 — Un moteur commun et un contrat testé pour les corrections
+
+- **Pourquoi** : onze modules qui modifient le système ne doivent pas réinventer onze fois les garde-fous. Chaque module décrit seulement un plan (`Get-TK<Nom>Plan` : étapes, impact, mesure, retour en arrière) et `Invoke-TKRemediation` applique toujours le même déroulé : prérequis, plan affiché, simulation ou confirmation, journal, avant / après. La suppression de fichiers passe par une seule fonction (`Remove-TKOldFile`), protégée par `Test-TKSafePath`. Un test de contrat s'applique tout seul à chaque module de `modules/correction/`, présent ou futur.
+- **Alternatives** : `SupportsShouldProcess` et `-WhatIf` partout (messages en anglais, pas de journal, pas d'avant / après) ; laisser chaque module gérer son déroulé (contrat impossible à tester de façon générique).
+- **Compromis** : le plan est une table de hachage dont les clés sont une convention à connaître (documentée dans l'aide de `Invoke-TKRemediation`). Une seule confirmation vaut pour tout le plan ; les étapes plus lourdes (corbeille, réparation par DISM) ont leur propre question, que `-Force` n'accepte jamais à lui seul.
