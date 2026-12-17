@@ -289,7 +289,7 @@ Describe 'C Corriger : diagnostic, correction, revérification' {
             $c.Module = 'Diagnostic test'
             return $c
         }
-        function Set-Reponse {
+        function Initialize-Reponse {
             param([string[]] $Valeurs)
             $script:Reponses = New-Object -TypeName System.Collections.Queue
             $Valeurs | ForEach-Object { $script:Reponses.Enqueue($_) }
@@ -319,7 +319,7 @@ Describe 'C Corriger : diagnostic, correction, revérification' {
     }
 
     It 'simulation d''abord, puis application, puis revérification du seul point concerné' {
-        Set-Reponse -Valeurs @('1')
+        Initialize-Reponse -Valeurs @('1')
         $point = Get-PointTest
         $r = @(Invoke-TKCorrection -Checks @($point) -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK)
         ($script:Appels -join ' ') | Should -Be 'Clear-TKTest:simulation Clear-TKTest:reel Get-TKTest:verification:test-disque'
@@ -330,7 +330,7 @@ Describe 'C Corriger : diagnostic, correction, revérification' {
 
     It 'inscrit l''état avant et l''état après dans le journal d''intervention' {
         if (Test-Path -LiteralPath $script:Journal) { Remove-Item -LiteralPath $script:Journal }
-        Set-Reponse -Valeurs @('1')
+        Initialize-Reponse -Valeurs @('1')
         $null = Invoke-TKCorrection -Checks @(Get-PointTest) -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK
         $entrees = @([System.IO.File]::ReadAllLines($script:Journal) | ForEach-Object { $_ | ConvertFrom-Json })
         $avant = @($entrees | Where-Object { $_.action -match '^État avant correction' })
@@ -344,14 +344,14 @@ Describe 'C Corriger : diagnostic, correction, revérification' {
 
     It 'simulation en échec ou prérequis manquant (code <Code>) : rien n''est appliqué' -ForEach @(@{ Code = 1 }, @{ Code = 2 }) {
         $script:CodeSimulation = $Code
-        Set-Reponse -Valeurs @('1')
+        Initialize-Reponse -Valeurs @('1')
         $r = @(Invoke-TKCorrection -Checks @(Get-PointTest) -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK)
         ($script:Appels -join ' ') | Should -Be 'Clear-TKTest:simulation'
         $r[0].Status | Should -Be 'Critique'
     }
 
     It 'simulation active dans le launcher : la correction n''est jamais appliquée' {
-        Set-Reponse -Valeurs @('1')
+        Initialize-Reponse -Valeurs @('1')
         $null = Invoke-TKCorrection -Checks @(Get-PointTest) -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK -DryRun
         ($script:Appels -join ' ') | Should -Be 'Clear-TKTest:simulation'
     }
@@ -360,7 +360,7 @@ Describe 'C Corriger : diagnostic, correction, revérification' {
         Mock Test-TKAdmin { $false }
         $admin = $script:ModCorr.PSObject.Copy()
         $admin.RequiresAdmin = $true
-        Set-Reponse -Valeurs @('1')
+        Initialize-Reponse -Valeurs @('1')
         $null = Invoke-TKCorrection -Checks @(Get-PointTest) -Modules @($script:ModDiag, $admin) -Environnement $script:EnvTK -Root $script:RacineTK
         ($script:Appels -join ' ') | Should -Be 'Clear-TKTest:simulation'
         Should -Invoke Write-TKMenuLine -ParameterFilter { $Text -match 'administrateur' }
@@ -368,32 +368,32 @@ Describe 'C Corriger : diagnostic, correction, revérification' {
 
     It 'correction annulée par le technicien (code 2) : pas de revérification' {
         $script:CodeReel = 2
-        Set-Reponse -Valeurs @('1')
+        Initialize-Reponse -Valeurs @('1')
         $null = Invoke-TKCorrection -Checks @(Get-PointTest) -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK
         ($script:Appels -join ' ') | Should -Be 'Clear-TKTest:simulation Clear-TKTest:reel'
     }
 
     It 'revérification refusée : l''état affiché reste celui d''avant' {
         Mock Confirm-TKAction { $false }
-        Set-Reponse -Valeurs @('1')
+        Initialize-Reponse -Valeurs @('1')
         $r = @(Invoke-TKCorrection -Checks @(Get-PointTest) -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK)
         ($script:Appels -join ' ') | Should -Be 'Clear-TKTest:simulation Clear-TKTest:reel'
         $r[0].Status | Should -Be 'Critique'
     }
 
     It 'choix <Choix> : rien n''est lancé' -ForEach @(@{ Choix = '' }, @{ Choix = '0' }, @{ Choix = '9' }, @{ Choix = 'abc' }, @{ Choix = '99999999999999' }) {
-        Set-Reponse -Valeurs @($Choix)
+        Initialize-Reponse -Valeurs @($Choix)
         $null = Invoke-TKCorrection -Checks @(Get-PointTest) -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK
         $script:Appels.Count | Should -Be 0
     }
 
     It 'le récapitulatif ne propose C que s''il existe une correction' {
         Mock Invoke-TKCorrection { $Checks }
-        Set-Reponse -Valeurs @('C', '')
+        Initialize-Reponse -Valeurs @('C', '')
         Show-TKResultsMenu -Results ([pscustomobject]@{ Checks = @(Get-PointTest); Reports = @() }) -Interactive -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK
         Should -Invoke Invoke-TKCorrection -Times 1 -Exactly
         Should -Invoke Read-TKHost -ParameterFilter { $Prompt -match 'Corriger \(C\)' }
-        Set-Reponse -Valeurs @('C', '')
+        Initialize-Reponse -Valeurs @('C', '')
         Show-TKResultsMenu -Results ([pscustomobject]@{ Checks = @(Get-PointTest -Correction ''); Reports = @() }) -Interactive -Modules $script:ModsC -Environnement $script:EnvTK -Root $script:RacineTK
         Should -Invoke Invoke-TKCorrection -Times 1 -Exactly
     }
