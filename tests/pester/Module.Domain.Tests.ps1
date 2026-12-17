@@ -105,11 +105,11 @@ Describe 'Lecteurs réseau et profil' {
 Describe 'Définitions avec Invoke-TKChecks' {
     BeforeEach {
         Mock -ModuleName TechKnife.Core Write-TKIntervention { }
-        Mock Get-TKDomComputer { $script:Domaine }
+        Mock Get-TKDomainMembership { $script:Domaine }
         Mock Test-TKDomSecureChannel { $true }
-        Mock Get-TKDomTimeSource { 'domaine' }
-        Mock Get-TKDomStripchart { @('10:00:00, +00.5000000s') }
-        Mock Get-TKDomLastPolicy { (Get-Date).AddHours(-1) }
+        Mock Get-TKTimeSource { 'domaine' }
+        Mock -ModuleName TechKnife.Core Get-TKTimeStripchart { @('10:00:00, +00.5000000s') }
+        Mock Get-TKLastPolicyDate { (Get-Date).AddHours(-1) }
         Mock Get-TKDomNetworkDrive { @() }
         Mock Get-TKDomCurrentProfile { [pscustomobject]@{ LocalPath = 'C:\Users\exemple'; Status = 0 } }
     }
@@ -122,16 +122,16 @@ Describe 'Définitions avec Invoke-TKChecks' {
 
     It 'mesure l''heure contre le domaine quand le poste en est membre' {
         $null = @(Invoke-TKChecks -NoProgress -Checks (Get-TKDomainChecks))
-        Should -Invoke Get-TKDomStripchart -Times 1 -Exactly -ParameterFilter { $Target -eq 'corp.example.com' }
+        Should -Invoke -ModuleName TechKnife.Core Get-TKTimeStripchart -Times 1 -Exactly -ParameterFilter { $Target -eq 'corp.example.com' }
     }
 
     It 'hors domaine : pas de test du canal, heure mesurée contre la source NTP' {
-        Mock Get-TKDomComputer { $script:Groupe }
-        Mock Get-TKDomTimeSource { 'time.example.com' }
+        Mock Get-TKDomainMembership { $script:Groupe }
+        Mock Get-TKTimeSource { 'time.example.com' }
         $null = @(Invoke-TKChecks -NoProgress -Checks (Get-TKDomainChecks))
         Should -Invoke Test-TKDomSecureChannel -Times 0 -Exactly
-        Should -Invoke Get-TKDomLastPolicy -Times 0 -Exactly
-        Should -Invoke Get-TKDomStripchart -Times 1 -Exactly -ParameterFilter { $Target -eq 'time.example.com' }
+        Should -Invoke Get-TKLastPolicyDate -Times 0 -Exactly
+        Should -Invoke -ModuleName TechKnife.Core Get-TKTimeStripchart -Times 1 -Exactly -ParameterFilter { $Target -eq 'time.example.com' }
     }
 
     It 'test du canal en erreur : non vérifié avec la raison' {

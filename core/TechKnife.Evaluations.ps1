@@ -71,7 +71,7 @@ function Get-TKAutoServiceCheck {
         -Explanation 'Un service censé démarrer seul s''est arrêté en signalant une erreur : la fonction qu''il assure (impression, sauvegarde, logiciel métier...) peut ne plus marcher.' `
         -Advice @('Noter le nom du service et son code de sortie.',
             'Chercher dans le journal Système l''erreur du « Service Control Manager » à la même heure.',
-            'Escalader en N2 si le service concerne un logiciel métier ou la sécurité (la relance d''un service sera proposée par un module de correction).') -Data $donnees
+            'Escalader en N2 si le service concerne un logiciel métier ou la sécurité (sauvegarde, antivirus).') -Data $donnees
 }
 
 
@@ -79,6 +79,8 @@ function Get-TKVolumeSpaceCheck {
     <#
     .SYNOPSIS
         Espace libre de chaque volume local (Win32_LogicalDisk : DeviceID, VolumeName, Size, FreeSpace).
+    .PARAMETER Remediation
+        Module de correction proposé si le disque système manque de place.
     #>
     [CmdletBinding()]
     param(
@@ -86,7 +88,9 @@ function Get-TKVolumeSpaceCheck {
         [string] $Id,
 
         [AllowEmptyCollection()]
-        [object[]] $Volumes = @()
+        [object[]] $Volumes = @(),
+
+        [string] $Remediation = ''
     )
     $attention = Get-TKThreshold -Name 'DisqueLibreAttentionPct'
     $critique = Get-TKThreshold -Name 'DisqueLibreCritiquePct'
@@ -115,10 +119,116 @@ function Get-TKVolumeSpaceCheck {
     if ($statut -eq 'OK') {
         return New-TKCheck -Id $Id -Category 'Espace disque' -Name 'Espace libre des volumes' -Status OK -Finding "$resume." -Data $lignes
     }
-    return New-TKCheck -Id $Id -Category 'Espace disque' -Name 'Espace libre des volumes' -Status $statut `
+    # Le nettoyage porte sur le disque système : inutile de le proposer pour un autre volume.
+    $correction = ''
+    if (@($lignes | Where-Object { $_.'État' -ne 'OK' -and $_.Volume -eq $env:SystemDrive }).Count -gt 0) {
+        $correction = $Remediation
+    }
+    return New-TKCheck -Id $Id -Category 'Espace disque' -Name 'Espace libre des volumes' -Status $statut -Remediation $correction `
         -Finding "Espace libre faible : $((@($lignes | Where-Object { $_.'État' -ne 'OK' }) | ForEach-Object { "$($_.Volume) $($_.'Libre (Go)') Go libres ($($_.'Libre (%)') %)" }) -join ', ')." `
         -Explanation "Un volume presque plein ralentit Windows, empêche les mises à jour de s'installer et peut faire échouer l'enregistrement de documents. Seuils : à surveiller sous $attention %, critique sous $critique % d'espace libre." `
         -Advice @('Regarder la vérification « Dossiers volumineux » ci-dessous pour trouver ce qui prend de la place.',
             'Avec l''utilisateur, vider la corbeille et trier le dossier Téléchargements.',
-            'Le nettoyage des fichiers temporaires sera proposé par un module de correction ; escalader en N2 si l''espace reste insuffisant (disque à agrandir).') -Data $lignes
+            'Disque système : lancer la correction « Nettoyage des fichiers temporaires » ; escalader en N2 si l''espace reste insuffisant (disque à agrandir).') -Data $lignes
+}
+
+# --- Domaine et heure : lectures communes au diagnostic et aux corrections ---------
+
+function Get-TKDomainMembership {
+    <# .SYNOPSIS Appartenance au domaine (Win32_ComputerSystem) : PartOfDomain, Domain. #>
+    [CmdletBinding()]
+    param()
+    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+    [pscustomobject]@{ PartOfDomain = [bool] $cs.PartOfDomain; Domain = [string] $cs.Domain }
+}
+
+function Get-TKTimeSource {
+    <#
+    .SYNOPSIS
+        Source de temps configurée, lue dans le registre du service W32Time (lisible sans
+        droits administrateur, contrairement à « w32tm /query /source ») :
+        'domaine' (Type NT5DS), nom du serveur NTP (Type NTP), ou 'aucune' (NoSync).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    $p = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' -ErrorAction Stop
+    switch ([string] $p.Type) {
+        'NT5DS' { return 'domaine' }
+        'AllSync' { return 'domaine' }
+        'NoSync' { return 'aucune' }
+        default {
+            # Premier serveur de la liste, sans ses options (ex. « time.windows.com,0x9 »).
+            return ((([string] $p.NtpServer).Trim() -split '\s+')[0] -split ',')[0]
+        }
+    }
+}
+
+function Get-TKTimeStripchart {
+    <# .SYNOPSIS Une mesure de décalage d'heure avec une source (w32tm /stripchart). #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Target
+    )
+    @(& w32tm.exe /stripchart "/computer:$Target" /samples:1 /dataonly 2>&1 | ForEach-Object { [string] $_ })
+}
+
+function Get-TKLastPolicyDate {
+    <#
+    .SYNOPSIS
+        Date de la dernière application des stratégies ordinateur, ou $null si inconnue.
+    #>
+    [CmdletBinding()]
+    param()
+    $cle = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\State\Machine\Extension-List\{00000000-0000-0000-0000-000000000000}'
+    $v = Get-ItemProperty -LiteralPath $cle -ErrorAction SilentlyContinue
+    if ($null -eq $v -or $null -eq $v.EndTimeHi) {
+        return $null
+    }
+    # Date au format FILETIME, découpée en deux moitiés de 32 bits.
+    $filetime = ([int64] [uint32] $v.EndTimeHi -shl 32) -bor [int64] [uint32] $v.EndTimeLo
+    return [datetime]::FromFileTime($filetime)
+}
+
+function ConvertFrom-TKStripchart {
+    <#
+    .SYNOPSIS
+        Extrait le décalage en secondes d'une sortie de w32tm /stripchart /dataonly
+        (ex. « 23:07:47, -00.0385715s »), ou $null si aucune mesure n'est lisible.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyCollection()]
+        [string[]] $Lines = @()
+    )
+    foreach ($ligne in $Lines) {
+        if ($ligne -match '^\s*\d{1,2}:\d{2}:\d{2},\s*([+-]?\d+[.,]\d+)s\s*$') {
+            return [double]::Parse(($Matches[1] -replace ',', '.'), [System.Globalization.CultureInfo]::InvariantCulture)
+        }
+    }
+    return $null
+}
+
+function Get-TKTimeOffset {
+    <#
+    .SYNOPSIS
+        Décalage d'heure mesuré (secondes), ou $null si aucune source n'a répondu.
+    .DESCRIPTION
+        Poste au domaine : comparaison avec le domaine ; sinon avec la source configurée.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()]
+        [string] $Source = '',
+
+        [Parameter(Mandatory = $true)]
+        $Membership
+    )
+    $cible = $Source
+    if ($Membership.PartOfDomain) { $cible = $Membership.Domain }
+    if (-not $cible -or $cible -eq 'aucune' -or $cible -eq 'domaine') {
+        return $null
+    }
+    return (ConvertFrom-TKStripchart -Lines @(Get-TKTimeStripchart -Target $cible))
 }

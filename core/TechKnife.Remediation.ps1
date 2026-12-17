@@ -86,6 +86,8 @@ function Invoke-TKNativeCommand {
         commande n'est construite à partir d'un texte.
     .PARAMETER OnLine
         Script appelé pour chaque ligne reçue (affichage de la progression).
+    .PARAMETER InputText
+        Réponse envoyée au programme s'il pose une question (ex. gpupdate).
     .PARAMETER Unicode
         Le programme écrit en UTF-16 (cas de sfc.exe).
     .OUTPUTS
@@ -100,6 +102,8 @@ function Invoke-TKNativeCommand {
         [string[]] $ArgumentList = @(),
 
         [scriptblock] $OnLine,
+
+        [string] $InputText = '',
 
         [switch] $Unicode
     )
@@ -121,7 +125,8 @@ function Invoke-TKNativeCommand {
                 Write-Verbose -Message "Encodage de la console inchangé : $($_.Exception.Message)"
             }
         }
-        & $FilePath @ArgumentList 2>&1 | ForEach-Object {
+        # Sans réponse prévue, l'entrée est vide : un programme ne peut pas attendre indéfiniment.
+        $InputText | & $FilePath @ArgumentList 2>&1 | ForEach-Object {
             $ligne = ([string] $_).Replace([string] [char] 0, '').Trim()
             if ($ligne) {
                 $lignes.Add($ligne)
@@ -529,11 +534,11 @@ function Invoke-TKRemediation {
             if ($arret -and -not $etape.Always) {
                 $ignoree = 'une étape précédente a échoué'
             }
-            elseif (-not $DryRun) {
+            else {
                 if ($etape.Skip) {
                     $ignoree = [string] (@(& $etape.Skip @arguments | Where-Object { $_ }) | Select-Object -First 1)
                 }
-                if (-not $ignoree -and $etape.SeparateConfirm -and $Accept -notcontains $etape.Id) {
+                if (-not $DryRun -and -not $ignoree -and $etape.SeparateConfirm -and $Accept -notcontains $etape.Id) {
                     if ($Force) {
                         $ignoree = "confirmation à part nécessaire (option -Accept $($etape.Id))"
                     }

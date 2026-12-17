@@ -150,6 +150,12 @@ Describe 'Invoke-TKRemediation : contrat des corrections' {
         ($script:Textes -join "`n") | Should -Match 'Service déjà arrêté'
     }
 
+    It 'Skip : évalué aussi en simulation, pour ne pas annoncer une étape qui serait ignorée' {
+        $script:Plan.Steps[0].Skip = { 'Service déjà arrêté.' }
+        Invoke-TKRemediation -Plan $script:Plan -Root $script:RacineTK -Report None -DryRun | Should -Be 0
+        @(Get-Journal | Where-Object { $_.type -eq 'Simulation' }).Count | Should -Be 1
+    }
+
     It 'aperçu : affiché dans le plan ; un aperçu ou une mesure en échec ne bloque rien' {
         $script:Plan.Steps[0].Preview = { '312 fichiers concernés' }
         $script:Plan.Steps[1].Preview = { throw 'illisible' }
@@ -261,8 +267,10 @@ Describe 'Anciens fichiers : Get-TKOldFile et Remove-TKOldFile' {
     It 'fichier verrouillé : ignoré et compté, sans erreur (Windows)' -Skip:(-not $script:SurWindows) {
         $flux = [System.IO.File]::Open((Join-Path $script:Temp 'vieux.tmp'), 'Open', 'ReadWrite', 'None')
         try {
-            $r = Remove-TKOldFile -Path $script:Temp -AllowedRoot $script:Temp -Days 7 -Confirm:$false -ErrorVariable erreurs
-            $erreurs.Count | Should -Be 0
+            # 2>&1 : ce qui s'afficherait en rouge (-ErrorVariable compte aussi les exceptions gérées).
+            $sortie = @(Remove-TKOldFile -Path $script:Temp -AllowedRoot $script:Temp -Days 7 -Confirm:$false 2>&1)
+            @($sortie | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }).Count | Should -Be 0
+            $r = $sortie[0]
             $r.Skipped | Should -Be 1
             $r.Resume | Should -Match '1 ignoré'
         }
@@ -289,6 +297,12 @@ Describe 'Invoke-TKNativeCommand' {
         ($r.Lines -join ',') | Should -Be 'ligne1,ligne2'
         ($vues -join ',') | Should -Be 'ligne1,ligne2'
     }
+    It 'répond à une question du programme avec -InputText' {
+        $moteur = (Get-Process -Id $PID).Path
+        $r = Invoke-TKNativeCommand -FilePath $moteur -ArgumentList @('-NoProfile', '-Command', '[Console]::In.ReadLine()') -InputText 'N'
+        $r.Lines[0] | Should -Be 'N'
+    }
+
     It 'programme introuvable : erreur claire' {
         { Invoke-TKNativeCommand -FilePath 'tk-programme-absent' } | Should -Throw '*tk-programme-absent*'
     }
