@@ -66,7 +66,9 @@ function Invoke-TKIntCommand {
     <# .SYNOPSIS Lance DISM ou SFC en affichant sa progression. #>
     [CmdletBinding()]
     param(
+        # Liste fermée : ce lanceur ne sert qu'aux deux outils de Windows prévus (revue de sécurité).
         [Parameter(Mandatory = $true)]
+        [ValidateSet('dism.exe', 'sfc.exe')]
         [string] $FilePath,
 
         [Parameter(Mandatory = $true)]

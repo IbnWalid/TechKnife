@@ -52,6 +52,14 @@ Describe 'Lecture des résultats' {
     }
 }
 
+Describe 'Lanceur de DISM et SFC' {
+    It 'refuse tout autre exécutable que dism.exe et sfc.exe, sans rien lancer' {
+        Mock Invoke-TKNativeCommand { }
+        { Invoke-TKIntCommand -FilePath 'cmd.exe' -ArgumentList @('/c', 'ver') -Activity 'x' } | Should -Throw
+        Should -Invoke Invoke-TKNativeCommand -Times 0 -Exactly
+    }
+}
+
 Describe 'Vérifier l''intégrité de Windows' {
     BeforeEach {
         Initialize-TKCorrectionTest
