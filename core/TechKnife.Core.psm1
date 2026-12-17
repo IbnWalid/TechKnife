@@ -577,13 +577,15 @@ function Get-TKModuleInfo {
         Name, Category et Platform sont obligatoires. Level vaut N1 ou N2 (N2 par défaut),
         Platform vaut Windows, Linux ou All. RequiresAdmin et ModifiesSystem valent
         true ou false ; par prudence, un ModifiesSystem absent est considéré comme vrai.
+        QuickScan (facultatif) vaut Server pour un diagnostic en lecture seule à ajouter au
+        bilan rapide sur un Windows Server ; toute autre valeur est ignorée.
         En cas d'en-tête absent, incomplet ou invalide, ou de fichier illisible, la
         fonction renvoie $null et écrit un avertissement dans le journal.
     .PARAMETER Path
         Chemin du fichier de module.
     .OUTPUTS
         Objet TechKnife.ModuleInfo : Id, Name, Category, Level, Platform, RequiresAdmin,
-        ModifiesSystem, Description, Path, Type (PowerShell ou Bash).
+        ModifiesSystem, QuickScan, Description, Path, Type (PowerShell ou Bash).
     .EXAMPLE
         Get-TKModuleInfo -Path .\modules\diagnostic\Get-TKSystemInfo.ps1
     #>
@@ -694,6 +696,11 @@ function Get-TKModuleInfo {
         $type = 'Bash'
     }
 
+    $bilan = ''
+    if ($champs['QuickScan'] -eq 'Server') {
+        $bilan = 'Server'
+    }
+
     return [pscustomobject]@{
         PSTypeName     = 'TechKnife.ModuleInfo'
         Id             = [System.IO.Path]::GetFileNameWithoutExtension($Path)
@@ -703,6 +710,7 @@ function Get-TKModuleInfo {
         Platform       = $plateforme
         RequiresAdmin  = [bool] $booleens['RequiresAdmin']
         ModifiesSystem = [bool] $booleens['ModifiesSystem']
+        QuickScan      = $bilan
         Description    = [string] $champs['Description']
         Path           = $Path
         Type           = $type

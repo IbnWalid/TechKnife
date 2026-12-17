@@ -18,12 +18,13 @@ BeforeAll {
 }
 
 Describe 'En-tête' {
-    It 'déclare un diagnostic Windows N2 en lecture seule (hors bilan rapide)' {
+    It 'déclare un diagnostic Windows N2 en lecture seule (bilan rapide : serveurs seulement)' {
         $info = Get-TKModuleInfo -Path $script:Chemin
         $info.Category | Should -Be 'Diagnostic'
         $info.Level | Should -Be 'N2'
         $info.ModifiesSystem | Should -BeFalse
         Test-TKQuickScanModule -Info $info | Should -BeFalse
+        Test-TKQuickScanModule -Info $info -Server | Should -BeTrue
     }
 
     It 'ne lance pas dcdiag' {

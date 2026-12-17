@@ -133,7 +133,7 @@ Colonne « Droits admin » : *non* (lecture normale), *recommandés* (lecture co
 
 ## Santé d'un serveur Windows
 
-`Get-TKServerDiagnostic.ps1` · Windows · niveau N2 · bilan rapide : non
+`Get-TKServerDiagnostic.ps1` · Windows · niveau N2 · bilan rapide : sur un Windows Server
 
 | Id | Catégorie | Ce qui est vérifié | Droits admin |
 |----|-----------|--------------------|--------------|

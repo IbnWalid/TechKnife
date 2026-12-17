@@ -7,6 +7,9 @@
 # TK_ROOT, TK_MODULE, TK_MODULE_ID, TK_DRY_RUN (1 si la simulation est active) et
 # TK_QUICKSCAN (1 pendant le bilan rapide) et TK_LAUNCHER (1 : le launcher affiche
 # lui-même le récapitulatif du module).
+# Un module .ps1 (seulement si pwsh est installé) affiche lui-même ses vérifications ;
+# son récapitulatif (D, R) n'est pas repris ici, car ses résultats sont en JSON et ce
+# launcher n'exige pas de lecteur JSON. Le rapport et le journal sont bien écrits.
 # Aucune couleur si la sortie n'est pas un terminal ou si NO_COLOR est défini.
 # Codes retour : 0 OK, 1 erreur, 2 annulé ou prérequis manquant ; avec --module,
 # le code retour du module.

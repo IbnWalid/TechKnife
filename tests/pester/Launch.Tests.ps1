@@ -249,6 +249,20 @@ Describe 'Launch.ps1 (fonctions)' {
         Should -Invoke New-TKReport -Times 1 -Exactly -ParameterFilter { $Title -eq 'Bilan rapide' }
     }
 
+    It 'bilan rapide : ajoute le module QuickScan: Server seulement sur un Windows Server' {
+        $srv = [pscustomobject]@{ Id = 'Srv'; Name = 'Serveur'; Category = 'Diagnostic'; Level = 'N2'; Platform = 'Windows'; RequiresAdmin = $false; ModifiesSystem = $false; QuickScan = 'Server' }
+        $liste = @($script:Modules) + $srv
+        Mock Invoke-TKModule { 0 }
+        Mock Get-TKModuleResults { [pscustomobject]@{ ModuleId = 'Diag'; Title = 'Diagnostic factice'; Reports = @(); Checks = @(New-TKCheck -Id 'x' -Category 'c' -Name 'n' -Status OK -Finding 'f') } }
+        Mock New-TKReport { }
+        Mock Get-TKLauncherHost { [pscustomobject]@{ IsServer = $false } }
+        $null = Invoke-TKQuickScan -Modules $liste -Environnement $script:EnvTK -Root $script:RacineTK
+        Should -Invoke Invoke-TKModule -Times 0 -Exactly -ParameterFilter { $Info.Id -eq 'Srv' }
+        Mock Get-TKLauncherHost { [pscustomobject]@{ IsServer = $true } }
+        $null = Invoke-TKQuickScan -Modules $liste -Environnement $script:EnvTK -Root $script:RacineTK
+        Should -Invoke Invoke-TKModule -Times 1 -Exactly -ParameterFilter { $Info.Id -eq 'Srv' }
+    }
+
     It 'menu : Q propose le nettoyage du repli en fin de session' {
         Mock Read-TKHost { 'Q' }
         Mock Test-TKInteractive { $true }

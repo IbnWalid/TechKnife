@@ -106,3 +106,32 @@ setup() {
   grep -qx 'powershell.exe' "$trace"
   grep -qx 'pwsh.exe' "$trace"
 }
+
+@test "moteurs : pwsh.exe sans Pester 6 utilise celui de Windows PowerShell, sans rien installer" {
+  local bin="${BATS_TEST_TMPDIR}/bin" trace="${BATS_TEST_TMPDIR}/lances"
+  mkdir -p "$bin"
+  # powershell.exe : donne le dossier de son Pester 6 quand on le demande.
+  cat > "${bin}/powershell.exe" <<'FACTICE'
+#!/usr/bin/env bash
+[[ "$*" == *ModuleBase* ]] && printf '%s\r\n' 'C:\Modules\Pester\6.3.0'
+exit 0
+FACTICE
+  # pwsh.exe : n'a pas Pester 6 (code 3 à la question), note ses autres lancements.
+  printf '#!/bin/sh\ncase "$*" in *ListAvailable*) exit 3;; esac\nprintf "%%s\\n" "$*" >> "%s"\nexit 0\n' "$trace" > "${bin}/pwsh.exe"
+  chmod +x "${bin}/powershell.exe" "${bin}/pwsh.exe"
+  PATH="$bin:/usr/bin:/bin" run lancer_moteurs 'C:\factice\Invoke-Tests.ps1'
+  [ "$status" -eq 0 ]
+  grep -qF -- "-PesterPath 'C:\Modules\Pester\6.3.0'" "$trace"
+}
+
+@test "moteurs : pwsh.exe signalé et ignoré si aucun Pester 6 n'est trouvé" {
+  local bin="${BATS_TEST_TMPDIR}/bin" trace="${BATS_TEST_TMPDIR}/lances"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nexit 0\n' > "${bin}/powershell.exe"
+  printf '#!/bin/sh\ncase "$*" in *ListAvailable*) exit 3;; esac\necho x >> "%s"\nexit 0\n' "$trace" > "${bin}/pwsh.exe"
+  chmod +x "${bin}/powershell.exe" "${bin}/pwsh.exe"
+  PATH="$bin:/usr/bin:/bin" run lancer_moteurs 'C:\factice\Invoke-Tests.ps1'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pwsh.exe ignoré"* ]]
+  [ ! -e "$trace" ]
+}

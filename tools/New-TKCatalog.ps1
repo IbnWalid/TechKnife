@@ -107,6 +107,9 @@ foreach ($m in $modules) {
     if (Test-TKQuickScanModule -Info $i) {
         $bilan = 'oui'
     }
+    elseif (Test-TKQuickScanModule -Info $i -Server) {
+        $bilan = 'sur un Windows Server'
+    }
     $l.Add('')
     $l.Add("## $($i.Name)")
     $l.Add('')

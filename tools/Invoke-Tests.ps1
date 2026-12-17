@@ -9,6 +9,9 @@
     Dossier ou fichier de tests. Par défaut : tests/pester.
 .PARAMETER ResultPath
     Fichier de résultats NUnit XML à écrire (ex. TestResults/pester.xml). Facultatif.
+.PARAMETER PesterPath
+    Dossier d'un module Pester 6 à charger s'il n'est pas dans PSModulePath. Facultatif.
+    Transmis aux processus enfants (tests de l'outillage) par la variable TK_PESTER_PATH.
 .EXAMPLE
     pwsh -NoProfile -File tools/Invoke-Tests.ps1
 #>
@@ -16,7 +19,9 @@
 param(
     [string] $Path,
 
-    [string] $ResultPath
+    [string] $ResultPath,
+
+    [string] $PesterPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,7 +32,15 @@ if (-not $Path) {
 }
 
 try {
-    Import-Module -Name Pester -MinimumVersion 6.0 -ErrorAction Stop
+    $module = 'Pester'
+    if (-not $PesterPath) {
+        $PesterPath = $env:TK_PESTER_PATH
+    }
+    if ($PesterPath) {
+        $env:TK_PESTER_PATH = $PesterPath
+        $module = Join-Path $PesterPath 'Pester.psd1'
+    }
+    Import-Module -Name $module -MinimumVersion 6.0 -ErrorAction Stop
 }
 catch {
     Write-Error -Message "Pester 6 ou plus est introuvable : $($_.Exception.Message)" -ErrorAction Continue
