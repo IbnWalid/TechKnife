@@ -1577,6 +1577,7 @@ Export-ModuleMember -Function @(
     'Get-TKThreshold',
     'Save-TKCheckResults',
     'Read-TKCheckResults',
+    'Select-TKCorrectableCheck',
     'Get-TKExecutiveSummary',
     'Get-TKHostInfo',
     'Format-TKBanner',

@@ -55,3 +55,15 @@ Chaque entrée : Pourquoi / Alternatives / Compromis.
 - **Pourquoi** : la liste des vérifications doit rester exacte sans relecture manuelle. `tools/New-TKCatalog.ps1` charge chaque module PowerShell par dot-sourcing (point d'entrée protégé, aucune lecture du système) et lit sa fonction `Get-TK*Checks` ; pour Bash, il lit les lignes `# .CHECK` de l'en-tête. Un test Pester échoue si le fichier est périmé ou si les `.CHECK` ne correspondent pas aux identifiants utilisés.
 - **Alternatives** : catalogue écrit à la main (périmé au premier ajout) ; lancer les modules pour collecter les identifiants (lent, dépend de la machine).
 - **Compromis** : les modules Bash dupliquent leurs identifiants dans l'en-tête (contrôlé par test) ; la clé `Admin = $true` des définitions PowerShell ne sert qu'au catalogue.
+
+## DEC-019 — Diagnostic → correction → vérification
+
+- **Pourquoi** : un constat n'est utile que s'il mène à une action contrôlée. Une vérification peut nommer son module de correction (`New-TKCheck -Remediation`, 7e argument de `tk_check`). Le launcher propose alors `C` : simulation, application confirmée, puis nouvelle exécution de la seule vérification concernée (`TK_ONLY_CHECK`). L'état avant et l'état après sont inscrits au journal d'intervention : le client voit ce que la correction a changé.
+- **Alternatives** : corriger directement depuis le diagnostic (mélange lecture et modification) ; relancer tout le diagnostic après la correction (lent, résultat noyé dans la liste) ; une table de correspondance dans le launcher (à modifier à chaque nouveau module).
+- **Compromis** : c'est le module de correction qui demande la confirmation, une seule fois, et le launcher ne lui transmet jamais `-Force` : les garde-fous (session à distance, étapes à confirmer à part) restent actifs. Le lien est déclaré deux fois (dans le constat et dans la définition lue par le catalogue) ; un test vérifie que les deux concordent.
+
+## DEC-020 — Bilan rapide adapté aux serveurs
+
+- **Pourquoi** : sur un Windows Server (`Win32_OperatingSystem.ProductType` différent de 1), le bilan doit inclure la santé du serveur. Le module le déclare lui-même dans son en-tête avec la ligne facultative `QuickScan: Server`.
+- **Alternatives** : nommer le module dans le launcher (contraire à la règle « ajouter un outil sans toucher au launcher ») ; passer le module en N1 (il apparaîtrait dans le bilan de tous les postes).
+- **Compromis** : certaines vérifications (espace disque, temps depuis le démarrage) apparaissent deux fois dans le bilan d'un serveur, avec leur module d'origine.

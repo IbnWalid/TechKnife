@@ -294,10 +294,15 @@ function Get-TKModuleResults {
         if ($champs.Count -lt 6 -or -not $script:TKStatuts.Contains($champs[1])) {
             continue
         }
+        # Colonnes 7 et 8 (facultatives) : module de correction, module d'origine.
+        $correction = ''
+        if ($champs.Count -ge 7) {
+            $correction = $champs[6]
+        }
         $checks += [pscustomobject]@{
             PSTypeName = 'TechKnife.Check'; Id = $champs[0]; Status = $champs[1]; Category = $champs[2]; Name = $champs[0]
             Finding = $champs[3]; Explanation = $champs[4]; Advice = @($champs[5].Split('|') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-            Data = $null; Reference = ''; Module = $ModuleId
+            Data = $null; Reference = ''; Remediation = $correction; Module = $ModuleId
         }
     }
     $rapports = @()
@@ -316,6 +321,7 @@ function Invoke-TKDiagnostic {
         2. Exécute les vérifications (Invoke-TKChecks : chacune isolée, journalisée).
         3. Les affiche (pendant un bilan rapide, TK_QUICKSCAN=1 : le récapitulatif seul).
         4. Produit le rapport (sauf -Report None) et enregistre les résultats pour le launcher.
+        Revérification après une correction : TK_ONLY_CHECK=<Id> n'exécute que cette vérification.
     .OUTPUTS
         Code retour du module : 0 (les problèmes trouvés sont des résultats, pas des erreurs),
         1 si le diagnostic n'a pas pu se dérouler.
@@ -352,6 +358,12 @@ function Invoke-TKDiagnostic {
             $ModuleId = $env:TK_MODULE_ID
         }
         $bilan = $env:TK_QUICKSCAN -eq '1'
+        if ($env:TK_ONLY_CHECK) {
+            $Checks = @($Checks | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Id -eq $env:TK_ONLY_CHECK })
+            if ($Checks.Count -eq 0) {
+                throw "vérification inconnue : $($env:TK_ONLY_CHECK)"
+            }
+        }
         $resultats = @(Invoke-TKChecks -Checks $Checks -Activity $Title -NoProgress:($NoProgress -or $bilan))
         if ($bilan) {
             Write-TKCheckText -Text ('  ' + $Title + ' : ' + (Format-TKCheckSummary -Checks $resultats))

@@ -54,7 +54,7 @@ setup() {
   fichier="$(tk_check_file)"
   [ "$fichier" = "${TK_LOG_DIR}/resultats-tk-test-${TK_SESSION_ID}.tsv" ]
   run cat "$fichier"
-  [ "$output" = $'disque-racine\tCritique\tStockage\tPlein à 97 %\tBloquant\tVider' ]
+  [ "$(cut -f1-6 <<< "$output")" = $'disque-racine\tCritique\tStockage\tPlein à 97 %\tBloquant\tVider' ]
   run cat "${TK_LOG_DIR}/intervention-${TK_SESSION_ID}.jsonl"
   [[ "$output" == *'"type":"Consultation"'* ]]
   [[ "$output" == *'Critique - Plein à 97 %'* ]]
@@ -63,7 +63,7 @@ setup() {
 @test "tk_check neutralise tabulations et retours à la ligne dans le TSV" {
   tk_check x OK $'a\tb\nc' "e" "a" > /dev/null
   run cat "$(tk_check_file)"
-  [ "$output" = $'x\tOK\tGénéral\ta b c\te\ta' ]
+  [ "$(cut -f1-6 <<< "$output")" = $'x\tOK\tGénéral\ta b c\te\ta' ]
 }
 
 @test "tk_check_detail : explication et conseils numérotés" {
@@ -139,4 +139,24 @@ setup() {
 @test "tk_progress : silencieux hors terminal" {
   run tk_progress 2 9 "Événements"
   [ -z "$output" ]
+}
+
+@test "tk_check : 7e argument = module de correction (colonnes 7 et 8 du TSV), sans décalage" {
+  TK_MODULE_ID="tk-diag"
+  tk_check "x" "Critique" "Constat" "" "" "Cat" "tk-test" > /dev/null
+  run awk -F'\t' '{ print NF "/" $1 "/" $4 "/" $5 "/" $6 "/" $7 "/" $8 }' "$(tk_check_file)"
+  [ "$output" = "8/x/Constat///tk-test/tk-diag" ]
+  # La correction n'apparaît jamais dans les conseils du rapport.
+  run cat "$(tk_check_report "Titre" "$(tk_check_file)")"
+  [[ "$output" == *"Constat"* ]]
+  [[ "$output" != *"tk-test"* ]]
+}
+
+@test "TK_ONLY_CHECK : seule la vérification demandée est enregistrée et affichée" {
+  TK_ONLY_CHECK="b"
+  run tk_check "a" "OK" "Constat A" "" ""
+  [ -z "$output" ]
+  run tk_check "b" "OK" "Constat B" "" ""
+  [[ "$output" == *"Constat B"* ]]
+  [ "$(wc -l < "$(tk_check_file)")" -eq 1 ]
 }
