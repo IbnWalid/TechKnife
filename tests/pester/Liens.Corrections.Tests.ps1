@@ -59,6 +59,17 @@ Describe 'Liens vers les corrections' {
         (Get-TKEvtRuleCheck -Rule (Get-RegleTest 'evenements-delais-dns') -Events @(Get-EvenementTest -Id 1014) -Days 7).Remediation | Should -Be 'Clear-TKDnsCache'
         (Get-TKEvtRuleCheck -Rule (Get-RegleTest 'evenements-strategies') -Events @(Get-EvenementTest -Id 1129) -Days 7).Remediation | Should -Be 'Update-TKGroupPolicy'
     }
+    It 'mises à jour : dernier correctif trop ancien et échecs d''installation' {
+        (Get-TKMajLastHotfixCheck -Hotfixes @([pscustomobject]@{ Id = 'KB5000001'; Description = 'Update'; Date = (Get-Date).AddDays(-400) })).Remediation | Should -Be 'Repair-TKWindowsUpdate'
+        (Get-TKEvtRuleCheck -Rule (Get-RegleTest 'evenements-mises-a-jour') -Events @(Get-EvenementTest -Id 20) -Days 7).Remediation | Should -Be 'Repair-TKWindowsUpdate'
+    }
+    It 'écrans bleus et plantages de plusieurs applications : intégrité de Windows ; une seule application : rien' {
+        (Get-TKEvtRuleCheck -Rule (Get-RegleTest 'evenements-ecrans-bleus') -Events @(Get-EvenementTest -Id 1001) -Days 7).Remediation | Should -Be 'Repair-TKSystemFiles'
+        $a = Get-EvenementTest -Id 1000 -Application 'a.exe'
+        $b = Get-EvenementTest -Id 1000 -Application 'b.exe'
+        (Get-TKEvtAppCrashCheck -Events @($a, $b) -Days 7).Remediation | Should -Be 'Repair-TKSystemFiles'
+        (Get-TKEvtAppCrashCheck -Events @($a, $a) -Days 7).Remediation | Should -Be ''
+    }
     It 'événements : l''Explorateur qui plante le plus propose de le redémarrer' {
         (Get-TKEvtAppCrashCheck -Events @(Get-EvenementTest -Id 1000 -Application 'explorer.exe') -Days 7).Remediation | Should -Be 'Restart-TKExplorer'
     }

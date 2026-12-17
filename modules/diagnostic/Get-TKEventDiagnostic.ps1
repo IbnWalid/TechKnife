@@ -148,6 +148,7 @@ function Get-TKEvtLastDate {
 $script:TKEvtRegles = @(
     @{
         Id          = 'evenements-ecrans-bleus'
+        Remediation = 'Repair-TKSystemFiles'
         Name        = 'Écrans bleus'
         LogName     = 'System'
         Providers   = @('Microsoft-Windows-WER-SystemErrorReporting')
@@ -159,6 +160,7 @@ $script:TKEvtRegles = @(
         Advice      = @(
             'Noter le code d''arrêt affiché dans le détail de l''événement (ex. 0x0000009f) et la date.',
             'Mettre à jour les pilotes récents (carte graphique, réseau, stockage) depuis le site du constructeur.',
+            'Lancer la correction « Vérifier l''intégrité de Windows » (N2, longue).',
             'Si les écrans bleus se répètent, lancer un test de la mémoire (Diagnostic de mémoire Windows) en dehors des heures de travail.',
             'Escalader en N2 avec le code d''arrêt et le fichier de vidage (C:\Windows\Minidump) si le problème persiste.')
     },
@@ -212,6 +214,7 @@ $script:TKEvtRegles = @(
     },
     @{
         Id          = 'evenements-mises-a-jour'
+        Remediation = 'Repair-TKWindowsUpdate'
         Name        = 'Échecs de mise à jour'
         LogName     = 'System'
         Providers   = @('Microsoft-Windows-WindowsUpdateClient')
@@ -224,7 +227,7 @@ $script:TKEvtRegles = @(
             'Noter le numéro KB et le code d''erreur cités dans le message.',
             'Redémarrer la machine puis relancer Windows Update.',
             'Vérifier l''espace libre sur C: (module « Stockage et santé des disques »).',
-            'Si l''échec se répète, escalader en N2 avec le KB et le code d''erreur.')
+            'Si l''échec se répète, lancer la correction « Réparer Windows Update » (N2), avec le KB et le code d''erreur notés.')
     },
     @{
         Id          = 'evenements-strategies'
@@ -373,13 +376,17 @@ function Get-TKEvtAppCrashCheck {
     if ($premier.Application -eq 'explorer.exe') {
         $correction = 'Restart-TKExplorer'
     }
+    elseif ($tableau.Count -ge 2) {
+        # Plusieurs applications différentes : la cause est peut-être dans Windows lui-même.
+        $correction = 'Repair-TKSystemFiles'
+    }
     return New-TKCheck -Id 'evenements-plantages-applications' -Category 'Événements' -Name 'Plantages d''applications' -Status Attention -Remediation $correction `
         -Finding ("$($Events.Count) plantage(s) ou blocage(s) d'application en $Days jours ; le plus fréquent : " +
             "$($premier.Application) ($($premier.Plantages + $premier.Blocages) fois).") `
         -Explanation 'Une application s''est fermée brutalement (1000) ou a cessé de répondre (1002). Un cas isolé est courant ; une même application qui plante souvent gêne le travail et peut perdre des données.' `
         -Advice @('Demander à l''utilisateur ce qu''il faisait au moment du plantage de l''application la plus citée.',
             'Mettre à jour cette application (ou la réparer depuis Paramètres > Applications).',
-            'Si plusieurs applications plantent, vérifier la mémoire et le disque (modules Performance et Stockage).',
+            'Si plusieurs applications plantent, vérifier la mémoire et le disque (modules Performance et Stockage), puis lancer la correction « Vérifier l''intégrité de Windows ».',
             'Escalader en N2 si une application métier plante régulièrement.') `
         -Data $tableau
 }
@@ -417,7 +424,7 @@ function Get-TKEventChecks {
         Id        = 'evenements-plantages-applications'
         Category  = 'Événements'
         Name      = 'Plantages d''applications'
-        Remediation = @('Restart-TKExplorer')
+        Remediation = @('Restart-TKExplorer', 'Repair-TKSystemFiles')
         Arguments = @($Days)
         Script    = {
             param($Jours)
