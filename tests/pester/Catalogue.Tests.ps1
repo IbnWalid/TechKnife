@@ -5,6 +5,7 @@ BeforeAll {
     $script:Outil = Join-Path (Join-Path $script:Racine 'tools') 'New-TKCatalog.ps1'
     $script:Catalogue = Join-Path (Join-Path $script:Racine 'docs') 'catalogue-des-verifications.md'
     $script:Moteur = (Get-Process -Id $PID).Path
+    Import-Module -Name (Join-Path (Join-Path $script:Racine 'core') 'TechKnife.Core.psm1') -Force
 }
 
 Describe 'Catalogue des vérifications' {
@@ -29,6 +30,33 @@ Describe 'Catalogue des vérifications' {
             if ($utilises.Count -eq 0) {
                 continue
             }
+            ($declares -join ',') | Should -Be ($utilises -join ',') -Because $f.Name
+        }
+    }
+
+    It 'chaque correction déclarée (Remediation) correspond exactement à celles que le module peut proposer' {
+        # Dans le code : argument de -Remediation (ou clé Remediation d'une règle) ; au catalogue :
+        # clé Remediation des définitions. Les deux listes doivent être identiques, par module.
+        $corrections = @(Get-ChildItem -LiteralPath (Join-Path $script:Racine 'modules') -Recurse -File |
+                ForEach-Object { Get-TKModuleInfo -Path $_.FullName } | Where-Object { $_ -and $_.ModifiesSystem } | ForEach-Object { $_.Id })
+        $catalogue = [System.IO.File]::ReadAllText($script:Catalogue)
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $script:Racine 'modules') 'diagnostic') -Filter '*.ps1')) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref] $null, [ref] $null)
+            $textes = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) |
+                    Where-Object { $corrections -contains $_.Value } | ForEach-Object { $_.Value } | Sort-Object -Unique)
+            $section = [regex]::Match($catalogue, '(?s)`' + [regex]::Escape($f.Name) + '`.*?(?=\n## |\z)').Value
+            $affiches = @([regex]::Matches($section, '\(`([A-Za-z-]+)`\)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+            ($affiches -join ',') | Should -Be ($textes -join ',') -Because $f.Name
+        }
+    }
+
+    It 'chaque correction Bash déclarée en .CHECK est celle que le module passe à tk_check' {
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $script:Racine 'modules') 'linux') -Filter '*.sh')) {
+            $lignes = [System.IO.File]::ReadAllLines($f.FullName)
+            $declares = @($lignes | Where-Object { $_ -match '^# \.CHECK ([^|]+\|){4}\s*(\S+)' } | ForEach-Object { $Matches[2] } | Sort-Object -Unique)
+            $code = ($lignes | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+            $utilises = @([regex]::Matches($code, '"(tk-[a-z-]+)"') | ForEach-Object { $_.Groups[1].Value } |
+                    Where-Object { $_ -ne $f.BaseName } | Sort-Object -Unique)
             ($declares -join ',') | Should -Be ($utilises -join ',') -Because $f.Name
         }
     }

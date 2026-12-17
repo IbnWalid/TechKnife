@@ -456,7 +456,7 @@ tk_cleanup_fallback() {
 # Même format que le moteur PowerShell : statuts OK, Info, Attention, Critique,
 # NonVerifie ; pastilles ASCII ; résultats dans logs/resultats-<module>-<session>.tsv
 # (une ligne par vérification : id, statut, catégorie, constat, explication, conseils
-# séparés par « | »).
+# séparés par « | », module de correction ou vide, module d'origine).
 
 # tk_seuil <nom> [défaut] : lit un seuil de config/seuils.conf (NOM=entier, sans
 # source ni eval). Code 1 si le seuil est absent et sans valeur par défaut.
@@ -541,19 +541,32 @@ _tk_tsv() {
   printf '%s' "$t"
 }
 
-# tk_check <id> <statut> <constat> <explication> <conseils> [catégorie]
+# _tk_champs <ligne TSV> : découpe une ligne de résultats dans le tableau TK_CHAMPS.
+# La tabulation est d'abord remplacée : « read » fusionnerait sinon les champs vides.
+_tk_champs() {
+  TK_CHAMPS=()
+  IFS=$'\x1f' read -r -a TK_CHAMPS <<< "${1//$'\t'/$'\x1f'}"
+}
+
+# tk_check <id> <statut> <constat> <explication> <conseils> [catégorie] [correction]
 # Enregistre une vérification, l'inscrit au journal d'intervention (Consultation)
 # et affiche sa ligne. Catégorie par défaut : TK_CHECK_CATEGORY, sinon « Général ».
+# Correction : identifiant du module de correction, proposé par le launcher (touche C).
+# TK_ONLY_CHECK=<id> : seule cette vérification est retenue (revérification d'un point).
 tk_check() {
   local id="${1:-}" statut="${2:-}" constat="${3:-}" explication="${4:-}" conseils="${5:-}"
-  local categorie="${6:-${TK_CHECK_CATEGORY:-Général}}"
+  local categorie="${6:-${TK_CHECK_CATEGORY:-Général}}" correction="${7:-}"
   if [[ -z "$id" || -z "$constat" ]] || ! _tk_check_pastille "$statut" > /dev/null; then
     printf '[X] tk_check : id, statut (OK, Info, Attention, Critique, NonVerifie) et constat requis.\n' >&2
     return 1
   fi
+  if [[ -n "${TK_ONLY_CHECK:-}" && "$id" != "$TK_ONLY_CHECK" ]]; then
+    return 0
+  fi
   if [[ -n "${TK_LOG_DIR:-}" && -n "${TK_SESSION_ID:-}" ]]; then
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(_tk_tsv "$id")" "$statut" "$(_tk_tsv "$categorie")" "$(_tk_tsv "$constat")" \
-      "$(_tk_tsv "$explication")" "$(_tk_tsv "$conseils")" >> "$(tk_check_file)" 2>/dev/null || true
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(_tk_tsv "$id")" "$statut" "$(_tk_tsv "$categorie")" "$(_tk_tsv "$constat")" \
+      "$(_tk_tsv "$explication")" "$(_tk_tsv "$conseils")" "$(_tk_tsv "$correction")" \
+      "$(_tk_tsv "${TK_MODULE_ID:-${TK_CHECK_MODULE_ID:-module}}")" >> "$(tk_check_file)" 2>/dev/null || true
     tk_intervention "Vérification : ${id}" "$id" Consultation "${statut} - ${constat}" || true
   fi
   # Pendant un bilan rapide, seul le récapitulatif du module s'affiche.
@@ -682,7 +695,7 @@ tk_check_report() {
   done
   local total=${#lignes[@]} crit=0 att=0 nv=0 id statut categorie constat explication conseils
   for l in "${lignes[@]}"; do
-    IFS=$'\t' read -r id statut categorie constat explication conseils <<< "$l"
+    IFS=$'\t' read -r id statut _ <<< "$l"
     case "$statut" in
       Critique) crit=$((crit + 1)) ;;
       Attention) att=$((att + 1)) ;;
@@ -706,7 +719,9 @@ tk_check_report() {
       [[ "$groupe" == "Attention" && $att -eq 0 ]] && continue
       printf '\n%s\n' "$titre_groupe"
       for l in "${lignes[@]}"; do
-        IFS=$'\t' read -r id statut categorie constat explication conseils <<< "$l"
+        _tk_champs "$l"
+        statut="${TK_CHAMPS[1]:-}" categorie="${TK_CHAMPS[2]:-}" constat="${TK_CHAMPS[3]:-}"
+        explication="${TK_CHAMPS[4]:-}" conseils="${TK_CHAMPS[5]:-}"
         [[ "$statut" == "$groupe" ]] || continue
         printf '\n%s (%s)\n' "$(NO_COLOR=1 tk_check_line "$statut" "$constat")" "$categorie"
         tk_check_detail "$explication" "$conseils" | sed 's/^     //'
@@ -714,7 +729,8 @@ tk_check_report() {
     done
     printf '\nDÉTAIL DES VÉRIFICATIONS\n'
     for l in "${lignes[@]}"; do
-      IFS=$'\t' read -r id statut categorie constat explication conseils <<< "$l"
+      _tk_champs "$l"
+      statut="${TK_CHAMPS[1]:-}" categorie="${TK_CHAMPS[2]:-}" constat="${TK_CHAMPS[3]:-}"
       printf '  %s (%s)\n' "$(NO_COLOR=1 tk_check_line "$statut" "$constat")" "$categorie"
     done
     printf "\nJournal d'intervention : intervention-%s.jsonl (dossier logs).\n" "$TK_SESSION_ID"

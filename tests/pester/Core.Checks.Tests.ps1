@@ -259,3 +259,37 @@ Describe 'Résultats d''un module (fichier JSON)' {
         @(@($lu.Checks)[0].Advice).Count | Should -Be 2
     }
 }
+
+Describe 'Lien vers une correction (Remediation)' {
+    It 'New-TKCheck garde le module de correction ; vide par défaut' {
+        (New-TKCheck -Id 'a' -Category 'c' -Name 'A' -Status Critique -Finding 'f' -Remediation 'Clear-TKTest').Remediation | Should -Be 'Clear-TKTest'
+        (New-TKCheck -Id 'a' -Category 'c' -Name 'A' -Status OK -Finding 'f').Remediation | Should -Be ''
+    }
+
+    It 'la correction survit à l''enregistrement ; un ancien fichier sans ce champ se relit' {
+        $dossier = Join-Path $TestDrive 'logs-correction'
+        $null = New-Item -ItemType Directory -Path $dossier -Force
+        $c = New-TKCheck -Id 'a' -Category 'c' -Name 'A' -Status Critique -Finding 'f' -Remediation 'Clear-TKTest'
+        $fichier = Save-TKCheckResults -Checks @($c) -ModuleId 'M' -Title 'T' -SessionId 's1' -LogDir $dossier
+        @((Read-TKCheckResults -Path $fichier).Checks)[0].Remediation | Should -Be 'Clear-TKTest'
+        $ancien = Join-Path $dossier 'ancien.json'
+        [System.IO.File]::WriteAllText($ancien, '{"ModuleId":"M","Title":"T","Reports":[],"Checks":[{"Id":"a","Category":"c","Name":"A","Status":"OK","Finding":"f","Explanation":"","Advice":[],"Module":"M"}]}')
+        @((Read-TKCheckResults -Path $ancien).Checks)[0].Remediation | Should -Be ''
+    }
+
+    It 'Select-TKCorrectableCheck : seulement les points non OK dont la correction existe ici' {
+        $modules = @(
+            [pscustomobject]@{ Id = 'Clear-TKTest'; Name = 'Correction'; ModifiesSystem = $true },
+            [pscustomobject]@{ Id = 'Get-TKTest'; Name = 'Diagnostic'; ModifiesSystem = $false })
+        $checks = @(
+            (New-TKCheck -Id 'oui' -Category 'c' -Name 'n' -Status Critique -Finding 'f' -Remediation 'Clear-TKTest'),
+            (New-TKCheck -Id 'ok' -Category 'c' -Name 'n' -Status OK -Finding 'f' -Remediation 'Clear-TKTest'),
+            (New-TKCheck -Id 'sans' -Category 'c' -Name 'n' -Status Critique -Finding 'f'),
+            (New-TKCheck -Id 'absent' -Category 'c' -Name 'n' -Status Critique -Finding 'f' -Remediation 'Inconnu'),
+            (New-TKCheck -Id 'lecture' -Category 'c' -Name 'n' -Status Critique -Finding 'f' -Remediation 'Get-TKTest'))
+        $r = @(Select-TKCorrectableCheck -Checks $checks -Modules $modules)
+        $r.Count | Should -Be 1
+        $r[0].Check.Id | Should -Be 'oui'
+        $r[0].Module.Id | Should -Be 'Clear-TKTest'
+    }
+}

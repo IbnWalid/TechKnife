@@ -9,7 +9,8 @@
     rapport), un numéro lance le module, S active ou coupe la simulation, ? affiche l'aide,
     Q quitte (export du journal d'intervention, nettoyage du repli éventuel).
     Après un module de diagnostic : récapitulatif sur une ligne, puis D (détail),
-    R (ouvrir le rapport) ou Entrée (retour au menu).
+    R (ouvrir le rapport), C (corriger un point : simulation, confirmation, puis
+    revérification) ou Entrée (retour au menu).
     Aucune couleur si la sortie est redirigée ou si la variable NO_COLOR est définie.
 
     Chaque module tourne dans un processus enfant (même exécutable PowerShell que le
@@ -23,7 +24,8 @@
       TK_MODULE_ID   identifiant du module (nom du fichier sans extension) ;
       TK_DRY_RUN     1 si la simulation est active, sinon 0 ;
       TK_QUICKSCAN   1 pendant le bilan rapide (le module n'affiche que son récapitulatif) ;
-      TK_LAUNCHER    1 : le launcher affiche lui-même le récapitulatif du module.
+      TK_LAUNCHER    1 : le launcher affiche lui-même le récapitulatif du module ;
+      TK_ONLY_CHECK  identifiant de la seule vérification à refaire (après une correction).
 .PARAMETER List
     Affiche la liste des modules disponibles puis quitte.
 .PARAMETER Module
@@ -111,7 +113,9 @@ function Get-TKModuleCommand {
 
         [switch] $DryRun,
 
-        [switch] $QuickScan
+        [switch] $QuickScan,
+
+        [switch] $NoReport
     )
 
     if ($Info.Type -eq 'Bash') {
@@ -119,7 +123,7 @@ function Get-TKModuleCommand {
         if ($DryRun) {
             $arguments += '--dry-run'
         }
-        if ($QuickScan) {
+        if ($QuickScan -or $NoReport) {
             $arguments += @('--report', 'none')
         }
         return @{ Executable = 'bash'; Arguments = $arguments }
@@ -131,8 +135,8 @@ function Get-TKModuleCommand {
     if ($DryRun) {
         $arguments += '-DryRun'
     }
-    if ($QuickScan) {
-        # Bilan rapide : un seul rapport commun, pas de rapport par module.
+    if ($QuickScan -or $NoReport) {
+        # Bilan rapide : un seul rapport commun ; revérification d'un point : aucun rapport.
         $arguments += @('-Report', 'None')
     }
     $executable = Join-Path $PSHOME 'pwsh'
@@ -153,6 +157,8 @@ function Invoke-TKModule {
         Refuse (code 2) un module [ADMIN] sans droits administrateur, sauf en simulation.
         Transmet TK_SESSION_ID, TK_ROOT, TK_MODULE et TK_DRY_RUN, puis les restaure.
         Une erreur au lancement donne le code 1 sans interrompre le launcher.
+        -OnlyCheck ne refait qu'une vérification d'un diagnostic ; ses résultats sont écrits
+        sous « <Id>-verification », sans remplacer ceux du diagnostic complet.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -168,7 +174,9 @@ function Invoke-TKModule {
 
         [switch] $DryRun,
 
-        [switch] $QuickScan
+        [switch] $QuickScan,
+
+        [string] $OnlyCheck = ''
     )
 
     if ($Info.RequiresAdmin -and -not $DryRun -and -not (Test-TKAdmin)) {
@@ -177,15 +185,20 @@ function Invoke-TKModule {
         return 2
     }
 
-    $commande = Get-TKModuleCommand -Info $Info -DryRun:$DryRun -QuickScan:$QuickScan
+    $identifiant = [string] $Info.Id
+    if ($OnlyCheck) {
+        $identifiant += '-verification'
+    }
+    $commande = Get-TKModuleCommand -Info $Info -DryRun:$DryRun -QuickScan:$QuickScan -NoReport:([bool] $OnlyCheck)
     $variables = @{
         TK_SESSION_ID = $Environnement.SessionId
         TK_ROOT       = $Root
         TK_MODULE     = $Info.Name
-        TK_MODULE_ID  = $Info.Id
+        TK_MODULE_ID  = $identifiant
         TK_DRY_RUN    = '0'
         TK_QUICKSCAN  = '0'
         TK_LAUNCHER   = '1'
+        TK_ONLY_CHECK = $OnlyCheck
     }
     if ($DryRun) {
         $variables.TK_DRY_RUN = '1'
@@ -194,7 +207,7 @@ function Invoke-TKModule {
         $variables.TK_QUICKSCAN = '1'
     }
     # Résultats d'un lancement précédent dans la même session : remplacés par ce lancement.
-    $base = Join-Path $Environnement.LogDir ('resultats-' + ($Info.Id -replace '[^A-Za-z0-9-]', '-') + '-' + $Environnement.SessionId)
+    $base = Join-Path $Environnement.LogDir ('resultats-' + ($identifiant -replace '[^A-Za-z0-9-]', '-') + '-' + $Environnement.SessionId)
     foreach ($extension in '.json', '.tsv', '.rapport') {
         if (Test-Path -LiteralPath ($base + $extension) -PathType Leaf) {
             Remove-Item -LiteralPath ($base + $extension) -Force -ErrorAction SilentlyContinue
@@ -285,7 +298,8 @@ function Show-TKHelp {
     Write-TKMenuLine -Text '  0      : bilan rapide, tous les diagnostics N1 en lecture seule, un seul rapport.'
     Write-TKMenuLine -Text '           Sur un Windows Server, la santé du serveur (N2) s''ajoute.'
     Write-TKMenuLine -Text '  Numéro : lance le module correspondant dans un processus séparé.'
-    Write-TKMenuLine -Text '  Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport.'
+    Write-TKMenuLine -Text '  Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport,'
+    Write-TKMenuLine -Text '           C = corriger un point (simulation, puis confirmation, puis revérification).'
     Write-TKMenuLine -Text '  Résultats : [ OK ] correct, [ ! ] à surveiller, [ X ] critique, [ i ] information,'
     Write-TKMenuLine -Text '              [ ? ] non vérifié (droits ou élément absent, la raison est indiquée).'
     Write-TKMenuLine -Text '  S      : active ou coupe la simulation (rien n''est modifié, tout est journalisé).'
@@ -319,14 +333,25 @@ function Show-TKModuleList {
 function Show-TKResultsMenu {
     <#
     .SYNOPSIS
-        Récapitulatif d'un résultat (une ligne), puis D (détail), R (rapport) ou Entrée.
+        Récapitulatif d'un résultat (une ligne), puis D (détail), R (rapport), C (corriger) ou Entrée.
+    .DESCRIPTION
+        C n'est proposé que si un point non OK a un module de correction sur cette machine.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         $Results,
 
-        [switch] $Interactive
+        [switch] $Interactive,
+
+        [AllowEmptyCollection()]
+        [object[]] $Modules = @(),
+
+        $Environnement,
+
+        [string] $Root = '',
+
+        [switch] $DryRun
     )
 
     $checks = @($Results.Checks)
@@ -340,7 +365,12 @@ function Show-TKResultsMenu {
         return
     }
     while ($true) {
-        $choix = ([string] (Read-TKHost -Prompt 'Voir le détail (D) · Ouvrir le rapport (R) · Retour (Entrée)')).Trim()
+        $corrigibles = @(Select-TKCorrectableCheck -Checks $checks -Modules $Modules)
+        $question = 'Voir le détail (D) · Ouvrir le rapport (R) · Retour (Entrée)'
+        if ($corrigibles.Count -gt 0) {
+            $question = 'Voir le détail (D) · Ouvrir le rapport (R) · Corriger (C) · Retour (Entrée)'
+        }
+        $choix = ([string] (Read-TKHost -Prompt $question)).Trim()
         if (-not $choix) {
             return
         }
@@ -355,7 +385,116 @@ function Show-TKResultsMenu {
                 Write-TKMenuLine -Text '  Aucun rapport pour ce module.' -Color Yellow
             }
         }
+        elseif ($choix -eq 'C' -or $choix -eq 'c') {
+            if ($corrigibles.Count -gt 0) {
+                $checks = @(Invoke-TKCorrection -Checks $checks -Modules $Modules -Environnement $Environnement -Root $Root -DryRun:$DryRun)
+            }
+            else {
+                Write-TKMenuLine -Text '  Aucune correction disponible pour ces points.' -Color Yellow
+            }
+        }
     }
+}
+
+function Invoke-TKCorrection {
+    <#
+    .SYNOPSIS
+        Corrige un point : simulation, application confirmée, puis revérification.
+    .DESCRIPTION
+        1. Liste les points non OK qui ont une correction ; le technicien en choisit un.
+        2. Lance le module de correction en simulation : il décrit ses étapes, rien ne change.
+        3. Le relance pour de vrai : le module demande lui-même la confirmation avant d'agir.
+           Jamais si la simulation est active dans le launcher, si les droits manquent ou si
+           la simulation a échoué. Le launcher ne transmet jamais -Force.
+        4. Propose de refaire la seule vérification concernée et montre avant / après.
+        L'état avant et l'état après sont inscrits au journal d'intervention.
+    .OUTPUTS
+        Les vérifications, à jour pour le point revérifié.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [object[]] $Checks,
+
+        [Parameter(Mandatory = $true)]
+        [object[]] $Modules,
+
+        [Parameter(Mandatory = $true)]
+        $Environnement,
+
+        [Parameter(Mandatory = $true)]
+        [string] $Root,
+
+        [switch] $DryRun
+    )
+
+    $corrigibles = @(Select-TKCorrectableCheck -Checks $Checks -Modules $Modules)
+    Write-TKMenuLine -Text ''
+    Write-TKMenuLine -Text '  Corrections disponibles' -Color Cyan
+    for ($i = 0; $i -lt $corrigibles.Count; $i++) {
+        Write-TKMenuLine -Text ('{0,5}. ' -f ($i + 1) + (Format-TKCheckLine -Check $corrigibles[$i].Check))
+        Write-TKMenuLine -Text ('              Correction : ' + (Format-TKModuleLine -Info $corrigibles[$i].Module)) -Color Yellow
+    }
+    $choix = ([string] (Read-TKHost -Prompt 'Numéro du point à corriger (Entrée = aucun)')).Trim()
+    if ($choix -notmatch '^[0-9]{1,6}$' -or [int] $choix -lt 1 -or [int] $choix -gt $corrigibles.Count) {
+        return $Checks
+    }
+    $point = $corrigibles[[int] $choix - 1].Check
+    $correction = $corrigibles[[int] $choix - 1].Module
+
+    Write-TKMenuLine -Text ''
+    Write-TKMenuLine -Text '  Étape 1 sur 3 : simulation (rien n''est modifié)' -Color Cyan
+    $code = Invoke-TKModule -Info $correction -Environnement $Environnement -Root $Root -DryRun
+    if ($code -ne 0) {
+        Write-TKMenuLine -Text '  La correction ne peut pas s''appliquer ici (voir le message ci-dessus). Rien n''a été modifié.' -Color Yellow
+        return $Checks
+    }
+    if ($DryRun) {
+        Write-TKMenuLine -Text '  Simulation active : correction non appliquée. Touche S du menu pour couper la simulation.' -Color Yellow
+        return $Checks
+    }
+    if ($correction.RequiresAdmin -and -not (Test-TKAdmin)) {
+        Write-TKMenuLine -Text '  Pour appliquer cette correction, relancez TechKnife en tant qu''administrateur.' -Color Yellow
+        return $Checks
+    }
+
+    Write-TKMenuLine -Text ''
+    Write-TKMenuLine -Text '  Étape 2 sur 3 : application (le module demande votre confirmation avant d''agir)' -Color Cyan
+    Write-TKIntervention -Action ('État avant correction : ' + $point.Name) -Cible $point.Id -Type Consultation `
+        -Resultat ($point.Status + ' - ' + $point.Finding) -Module $correction.Name
+    $code = Invoke-TKModule -Info $correction -Environnement $Environnement -Root $Root
+    if ($code -eq 2) {
+        Write-TKMenuLine -Text '  Correction non appliquée.' -Color Yellow
+        return $Checks
+    }
+
+    $origine = @($Modules | Where-Object { $_.Name -eq $point.Module -or $_.Id -eq $point.Module }) | Select-Object -First 1
+    if (-not $origine) {
+        return $Checks
+    }
+    Write-TKMenuLine -Text ''
+    Write-TKMenuLine -Text '  Étape 3 sur 3 : revérification' -Color Cyan
+    if (-not (Confirm-TKAction -Message "Refaire la vérification « $($point.Name) » ?")) {
+        return $Checks
+    }
+    $null = Invoke-TKModule -Info $origine -Environnement $Environnement -Root $Root -OnlyCheck $point.Id
+    $resultats = Get-TKModuleResults -ModuleId ([string] $origine.Id + '-verification') -SessionId $Environnement.SessionId -LogDir $Environnement.LogDir
+    $nouveau = $null
+    if ($resultats) {
+        $nouveau = @($resultats.Checks | Where-Object { $_.Id -eq $point.Id }) | Select-Object -First 1
+    }
+    if (-not $nouveau) {
+        Write-TKMenuLine -Text '  La revérification n''a pas donné de résultat : relancez le diagnostic.' -Color Yellow
+        return $Checks
+    }
+    $nouveau.Module = $point.Module
+    Write-TKIntervention -Action ('État après correction : ' + $point.Name) -Cible $point.Id -Type Consultation `
+        -Resultat ($nouveau.Status + ' - ' + $nouveau.Finding) -Module $correction.Name
+    Write-TKMenuLine -Text ('  Avant : ' + (Format-TKCheckLine -Check $point))
+    Write-TKMenuLine -Text ('  Après : ' + (Format-TKCheckLine -Check $nouveau)) -Color Cyan
+    return @($Checks | ForEach-Object {
+            if ($_.Id -eq $point.Id -and $_.Module -eq $point.Module) { $nouveau } else { $_ }
+        })
 }
 
 function Show-TKModuleOutcome {
@@ -450,7 +589,8 @@ function Invoke-TKQuickScan {
     foreach ($ligne in (Format-TKQuickScanTable -Results $resultats.ToArray())) {
         Write-TKMenuLine -Text ('  ' + $ligne)
     }
-    Show-TKResultsMenu -Results ([pscustomobject]@{ Checks = $tous; Reports = $rapports }) -Interactive:$Interactive
+    Show-TKResultsMenu -Results ([pscustomobject]@{ Checks = $tous; Reports = $rapports }) -Interactive:$Interactive `
+        -Modules $Modules -Environnement $Environnement -Root $Root -DryRun:$DryRun
     return 0
 }
 
@@ -489,7 +629,7 @@ function Invoke-TKMenu {
                 $null = Invoke-TKModule -Info $Modules[$index] -Environnement $Environnement -Root $Root -DryRun:$simulation
                 $resultats = Get-TKModuleResults -ModuleId $Modules[$index].Id -SessionId $Environnement.SessionId -LogDir $Environnement.LogDir
                 if ($resultats) {
-                    Show-TKResultsMenu -Results $resultats -Interactive
+                    Show-TKResultsMenu -Results $resultats -Interactive -Modules $Modules -Environnement $Environnement -Root $Root -DryRun:$simulation
                 }
                 else {
                     $null = Read-TKHost -Prompt 'Entrée pour revenir au menu'

@@ -233,3 +233,38 @@ Describe 'Invoke-TKDiagnostic' {
         @(Get-ChildItem -LiteralPath (Join-Path $script:RacineDiag 'logs') -Filter 'resultats-Id-Launcher-*.json').Count | Should -Be 1
     }
 }
+
+Describe 'Revérification d''un seul point (TK_ONLY_CHECK)' {
+    AfterEach { $env:TK_ONLY_CHECK = $null }
+
+    It 'n''exécute que la vérification demandée' {
+        $racineTest = Join-Path $TestDrive 'seule'
+        $environnement = Initialize-TKEnvironment -Root $racineTest
+        $definitions = @(
+            @{ Id = 'un'; Category = 'c'; Name = 'Un'; Script = { New-TKCheck -Id 'un' -Category 'c' -Name 'Un' -Status OK -Finding 'f' } },
+            @{ Id = 'deux'; Category = 'c'; Name = 'Deux'; Script = { New-TKCheck -Id 'deux' -Category 'c' -Name 'Deux' -Status OK -Finding 'f' } })
+        $env:TK_ONLY_CHECK = 'deux'
+        Invoke-TKDiagnostic -Title 'T' -ModuleId 'M' -Root $racineTest -Checks $definitions -Report None -NoProgress | Should -Be 0
+        $fichiers = @(Get-ChildItem -LiteralPath $environnement.LogDir -Filter 'resultats-M-*.json')
+        $fichiers.Count | Should -Be 1
+        $r = Read-TKCheckResults -Path $fichiers[0].FullName
+        @($r.Checks).Count | Should -Be 1
+        @($r.Checks)[0].Id | Should -Be 'deux'
+    }
+}
+
+Describe 'Résultats Bash (TSV) : correction et module d''origine' {
+    It 'lit les colonnes 7 (correction) et 8 (module), et accepte un fichier à 6 colonnes' {
+        $dossier = Join-Path $TestDrive 'tsv'
+        $null = New-Item -ItemType Directory -Path $dossier -Force
+        $t = "`t"
+        $lignes = @(
+            ('a', 'Critique', 'cat', 'constat', '', '', 'tk-test', 'tk-diag' -join $t),
+            ('b', 'OK', 'cat', 'constat', '', '' -join $t))
+        [System.IO.File]::WriteAllLines((Join-Path $dossier 'resultats-tk-diag-s1.tsv'), $lignes)
+        $checks = @((Get-TKModuleResults -ModuleId 'tk-diag' -SessionId 's1' -LogDir $dossier).Checks)
+        $checks.Count | Should -Be 2
+        $checks[0].Remediation | Should -Be 'tk-test'
+        $checks[1].Remediation | Should -Be ''
+    }
+}

@@ -2,7 +2,8 @@
 # Chargé par TechKnife.Core.psm1 (dot-sourcing) ; compatible 5.1 et 7.
 # Une vérification est un objet TechKnife.Check :
 #   Id, Category, Name, Status (OK, Info, Attention, Critique, NonVerifie),
-#   Finding (constat), Explanation (pourquoi), Advice (étapes), Data, Reference, Module.
+#   Finding (constat), Explanation (pourquoi), Advice (étapes), Data, Reference,
+#   Remediation (identifiant du module de correction, ou vide), Module.
 
 # Pastilles ASCII (la console 5.1 affiche mal les emojis) et couleurs par statut.
 $script:TKStatuts = [ordered]@{
@@ -25,6 +26,8 @@ function New-TKCheck {
         Explanation : pourquoi c'est un problème, en une ou deux phrases simples.
         Advice : quoi faire, en étapes concrètes pour un N1 (escalade N2 si besoin).
         NonVerifie : la vérification n'a pas pu se faire ; Finding dit pourquoi.
+        Remediation : identifiant (nom de fichier sans extension) du module de correction
+        adapté à ce constat ; le launcher le propose avec la touche C.
     .EXAMPLE
         New-TKCheck -Id 'stockage-c' -Category 'Stockage' -Name 'Espace sur C:' -Status Critique `
             -Finding 'Le disque C: est plein à 94 %.' -Explanation '...' -Advice 'Étape 1', 'Étape 2'
@@ -60,7 +63,9 @@ function New-TKCheck {
 
         $Data = $null,
 
-        [string] $Reference = ''
+        [string] $Reference = '',
+
+        [string] $Remediation = ''
     )
 
     $module = $env:TK_MODULE
@@ -78,6 +83,7 @@ function New-TKCheck {
         Advice      = @($Advice | Where-Object { $_ })
         Data        = $Data
         Reference   = $Reference
+        Remediation = $Remediation
         Module      = $module
     }
 }
@@ -459,7 +465,8 @@ function Save-TKCheckResults {
         Checks   = @($Checks | ForEach-Object {
                 [pscustomobject]@{
                     Id = $_.Id; Category = $_.Category; Name = $_.Name; Status = $_.Status; Finding = $_.Finding
-                    Explanation = $_.Explanation; Advice = @($_.Advice); Data = $_.Data; Reference = $_.Reference; Module = $_.Module
+                    Explanation = $_.Explanation; Advice = @($_.Advice); Data = $_.Data; Reference = $_.Reference
+                    Remediation = [string] $_.Remediation; Module = $_.Module
                 }
             })
     }
@@ -493,6 +500,10 @@ function Read-TKCheckResults {
         }
         $c.PSObject.TypeNames.Insert(0, 'TechKnife.Check')
         $c.Advice = @($c.Advice | Where-Object { $_ })
+        if (-not $c.PSObject.Properties['Remediation']) {
+            # Fichier écrit avant l'ajout des corrections.
+            Add-Member -InputObject $c -MemberType NoteProperty -Name Remediation -Value ''
+        }
         $checks += $c
     }
     return [pscustomobject]@{
@@ -500,6 +511,39 @@ function Read-TKCheckResults {
         Title    = [string] $brut.Title
         Reports  = @($brut.Reports | Where-Object { $_ })
         Checks   = $checks
+    }
+}
+
+function Select-TKCorrectableCheck {
+    <#
+    .SYNOPSIS
+        Points non OK pour lesquels un module de correction est disponible sur cette machine.
+    .PARAMETER Checks
+        Vérifications d'un diagnostic ou du bilan rapide.
+    .PARAMETER Modules
+        Modules découverts (Get-TKModules) : la correction doit y figurer et être déclarée
+        « ModifiesSystem: true ».
+    .OUTPUTS
+        Objets : Check (la vérification), Module (le module de correction).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowEmptyCollection()]
+        [object[]] $Checks = @(),
+
+        [AllowEmptyCollection()]
+        [object[]] $Modules = @()
+    )
+
+    foreach ($c in $Checks) {
+        if ($c.Status -eq 'OK' -or -not $c.Remediation) {
+            continue
+        }
+        $module = @($Modules | Where-Object { $_.Id -eq $c.Remediation -and $_.ModifiesSystem }) | Select-Object -First 1
+        if ($module) {
+            [pscustomobject]@{ Check = $c; Module = $module }
+        }
     }
 }
 
