@@ -99,7 +99,7 @@ function Get-TKMajLastHotfixCheck {
     if ($jours -ge $critique) {
         $statut = 'Critique'
     }
-    return New-TKCheck -Id 'maj-dernier-correctif' -Category 'Mises à jour' -Name 'Dernier correctif installé' -Status $statut -Finding $constat `
+    return New-TKCheck -Id 'maj-dernier-correctif' -Category 'Mises à jour' -Name 'Dernier correctif installé' -Status $statut -Finding $constat -Remediation 'Repair-TKWindowsUpdate' `
         -Explanation "Microsoft publie des correctifs de sécurité chaque mois (le deuxième mardi). Sans correctif depuis plus de $attention jours, le poste a probablement manqué au moins une mise à jour mensuelle et reste exposé à des failles connues." `
         -Advice @('Ouvrir Paramètres > Windows Update et lancer la recherche de mises à jour.',
             'Si une erreur s''affiche, noter son code et lancer le module « Événements critiques expliqués » (échecs de mise à jour).',
@@ -168,7 +168,7 @@ function Get-TKUpdateChecks {
     [CmdletBinding()]
     param()
     @(
-        @{ Id = 'maj-dernier-correctif'; Category = 'Mises à jour'; Name = 'Dernier correctif installé'; Script = {
+        @{ Id = 'maj-dernier-correctif'; Category = 'Mises à jour'; Name = 'Dernier correctif installé'; Remediation = 'Repair-TKWindowsUpdate'; Script = {
                 Get-TKMajLastHotfixCheck -Hotfixes @(Get-TKMajHotfix) }
         },
         @{ Id = 'maj-redemarrage-attente'; Category = 'Redémarrage'; Name = 'Redémarrage en attente'; Script = {

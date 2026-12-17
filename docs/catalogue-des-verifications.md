@@ -29,15 +29,15 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 
 | Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |
 |----|-----------|--------------------|--------------|-----------------------|
-| `evenements-ecrans-bleus` | Événements | Écrans bleus | non | - |
+| `evenements-ecrans-bleus` | Événements | Écrans bleus | non | Vérifier l'intégrité de Windows (`Repair-TKSystemFiles`) |
 | `evenements-arrets-inattendus` | Événements | Arrêts inattendus | non | - |
 | `evenements-erreurs-disque` | Événements | Erreurs disque | non | - |
 | `evenements-materiel` | Événements | Erreurs matérielles (WHEA) | non | - |
-| `evenements-mises-a-jour` | Événements | Échecs de mise à jour | non | - |
+| `evenements-mises-a-jour` | Événements | Échecs de mise à jour | non | Réparer Windows Update (`Repair-TKWindowsUpdate`) |
 | `evenements-strategies` | Événements | Échecs de stratégie de groupe | non | Réappliquer les stratégies de groupe (`Update-TKGroupPolicy`) |
 | `evenements-delais-dns` | Événements | Délais DNS dépassés | non | Vider le cache DNS (`Clear-TKDnsCache`) |
 | `evenements-profils-temporaires` | Événements | Profils temporaires | non | - |
-| `evenements-plantages-applications` | Événements | Plantages d'applications | non | Redémarrer l'Explorateur Windows (`Restart-TKExplorer`) |
+| `evenements-plantages-applications` | Événements | Plantages d'applications | non | Redémarrer l'Explorateur Windows (`Restart-TKExplorer`), Vérifier l'intégrité de Windows (`Repair-TKSystemFiles`) |
 
 ## Impression
 
@@ -66,7 +66,7 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 
 | Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |
 |----|-----------|--------------------|--------------|-----------------------|
-| `maj-dernier-correctif` | Mises à jour | Dernier correctif installé | non | - |
+| `maj-dernier-correctif` | Mises à jour | Dernier correctif installé | non | Réparer Windows Update (`Repair-TKWindowsUpdate`) |
 | `maj-redemarrage-attente` | Redémarrage | Redémarrage en attente | non | - |
 | `maj-services` | Services | Services Windows Update et BITS | non | - |
 
