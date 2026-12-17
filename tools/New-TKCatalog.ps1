@@ -4,9 +4,9 @@
 .DESCRIPTION
     Modules PowerShell : chaque module est chargé par dot-sourcing (son point d'entrée ne
     s'exécute pas, aucune lecture du système) et sa fonction Get-TK*Checks fournit la liste
-    des vérifications (Id, Category, Name, Admin).
-    Modules Bash : lignes « # .CHECK id | catégorie | ce qui est vérifié | droits » de
-    l'en-tête (un test vérifie qu'elles correspondent aux appels tk_check du module).
+    des vérifications (Id, Category, Name, Admin, Remediation).
+    Modules Bash : lignes « # .CHECK id | catégorie | ce qui est vérifié | droits | correction »
+    (correction facultative) de l'en-tête (un test vérifie qu'elles correspondent aux appels tk_check du module).
     Avec -Check : ne modifie rien, compare au fichier existant et renvoie 1 s'il est périmé.
 .PARAMETER Check
     Vérifie seulement que le catalogue est à jour (utilisé par les tests et la CI).
@@ -44,7 +44,7 @@ function Get-TKCatalogPowerShell {
             $arguments.Days = 7
         }
         foreach ($d in @(& $fonction @arguments)) {
-            [pscustomobject]@{ Id = [string] $d.Id; Category = [string] $d.Category; Name = [string] $d.Name; Admin = [bool] $d.Admin }
+            [pscustomobject]@{ Id = [string] $d.Id; Category = [string] $d.Category; Name = [string] $d.Name; Admin = [bool] $d.Admin; Remediation = @($d.Remediation | Where-Object { $_ }) }
         }
     } $Path
 }
@@ -59,7 +59,11 @@ function Get-TKCatalogBash {
     foreach ($ligne in [System.IO.File]::ReadAllLines($Path)) {
         if ($ligne -match '^# \.CHECK (.+)$') {
             $champs = @($Matches[1] -split '\s*\|\s*')
-            [pscustomobject]@{ Id = $champs[0].Trim(); Category = $champs[1]; Name = $champs[2]; AdminText = $champs[3] }
+            $corrections = @()
+            if ($champs.Count -ge 5) {
+                $corrections = @($champs[4] -split '\s*,\s*' | Where-Object { $_ })
+            }
+            [pscustomobject]@{ Id = $champs[0].Trim(); Category = $champs[1]; Name = $champs[2]; AdminText = $champs[3]; Remediation = $corrections }
         }
     }
 }
@@ -72,8 +76,13 @@ function ConvertTo-TKCell {
 
 $fichiers = @(Get-ChildItem -LiteralPath (Join-Path $racine 'modules') -Recurse -File -Include '*.ps1', '*.sh' | Sort-Object -Property FullName)
 $modules = @()
+# Identifiant et nom de chaque module qui modifie le système : cibles possibles d'une correction.
+$nomsModules = @{}
 foreach ($f in $fichiers) {
     $info = Get-TKModuleInfo -Path $f.FullName
+    if ($info -and $info.ModifiesSystem) {
+        $nomsModules[$info.Id] = $info.Name
+    }
     if ($null -eq $info -or $info.Category -ne 'Diagnostic') {
         continue
     }
@@ -101,6 +110,8 @@ $l.Add('Chaque vérification donne un statut (OK, Info, À surveiller, Critique,
 $l.Add('une explication et des conseils. Sans les droits indiqués, elle reste utile mais devient partielle ou « non vérifiée » : elle ne plante jamais.')
 $l.Add('')
 $l.Add('Colonne « Droits admin » : *non* (lecture normale), *recommandés* (lecture complète avec droits administrateur ou root), *oui* (module réservé aux administrateurs).')
+$l.Add('')
+$l.Add('Colonne « Correction disponible » : module proposé par la touche `C` quand le point n''est pas OK. Il se lance d''abord en simulation, puis demande une confirmation.')
 foreach ($m in $modules) {
     $i = $m.Info
     $bilan = 'non'
@@ -115,14 +126,24 @@ foreach ($m in $modules) {
     $l.Add('')
     $l.Add("``$([System.IO.Path]::GetFileName($i.Path))`` · $($i.Platform) · niveau $($i.Level) · bilan rapide : $bilan")
     $l.Add('')
-    $l.Add('| Id | Catégorie | Ce qui est vérifié | Droits admin |')
-    $l.Add('|----|-----------|--------------------|--------------|')
+    $l.Add('| Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |')
+    $l.Add('|----|-----------|--------------------|--------------|-----------------------|')
     foreach ($c in $m.Checks) {
         $droits = 'non'
         if ($i.RequiresAdmin) { $droits = 'oui' }
         elseif ($c.PSObject.Properties['AdminText']) { $droits = $c.AdminText }
         elseif ($c.Admin) { $droits = 'recommandés' }
-        $l.Add('| `' + $c.Id + '` | ' + (ConvertTo-TKCell $c.Category) + ' | ' + (ConvertTo-TKCell $c.Name) + ' | ' + (ConvertTo-TKCell $droits) + ' |')
+        $correction = '-'
+        if ($c.Remediation.Count -gt 0) {
+            $correction = @($c.Remediation | ForEach-Object {
+                    if (-not $nomsModules.ContainsKey($_)) {
+                        throw "Module de correction introuvable : $_ (vérification $($c.Id))"
+                    }
+                    "$($nomsModules[$_]) (``$_``)"
+                }) -join ', '
+        }
+        $l.Add('| `' + $c.Id + '` | ' + (ConvertTo-TKCell $c.Category) + ' | ' + (ConvertTo-TKCell $c.Name) + ' | ' +
+            (ConvertTo-TKCell $droits) + ' | ' + (ConvertTo-TKCell $correction) + ' |')
     }
 }
 $texte = ($l -join "`n") + "`n"
