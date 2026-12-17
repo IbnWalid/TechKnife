@@ -31,7 +31,7 @@ Describe 'Le contrôle du contrat détecte un module fautif' {
     }
 }
 
-Describe 'Contrat : <Id>' -AllowNullOrEmptyForEach -ForEach $script:Corrections {
+Describe 'Contrat : <Id>' -ForEach $script:Corrections {
     BeforeAll {
         . $Chemin
         $script:Nom = $Id -replace '^[A-Za-z]+-TK', ''
@@ -113,7 +113,7 @@ Describe 'Contrat : <Id>' -AllowNullOrEmptyForEach -ForEach $script:Corrections 
 }
 
 # Sur un vrai Windows : le module complet, en simulation uniquement, par le launcher.
-Describe 'Simulation réelle : <Id>' -Skip:(-not $script:SurWindows) -AllowNullOrEmptyForEach -ForEach $script:Corrections {
+Describe 'Simulation réelle : <Id>' -Skip:(-not $script:SurWindows) -ForEach $script:Corrections {
     It '-DryRun : code 0 ou 2, aucune modification au journal' {
         $copie = Join-Path $TestDrive ('tk-' + $Id)
         $null = New-Item -ItemType Directory -Path $copie -Force
