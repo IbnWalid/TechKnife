@@ -5,6 +5,7 @@
 # Platform: Windows
 # RequiresAdmin: false
 # ModifiesSystem: false
+# QuickScan: Server
 # Description: Rôles, services arrêtés, certificats qui expirent, tâches planifiées en échec, partages, redémarrage en attente, disques, DHCP, DNS et AD DS.
 # .ENDTOOLKIT
 

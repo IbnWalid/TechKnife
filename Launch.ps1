@@ -241,6 +241,20 @@ function Invoke-TKModule {
     return [int] $code
 }
 
+function Get-TKLauncherHost {
+    <#
+    .SYNOPSIS
+        Informations de la machine, lues une seule fois par session (requêtes CIM).
+    #>
+    [CmdletBinding()]
+    param()
+
+    if (-not $script:TKHote) {
+        $script:TKHote = Get-TKHostInfo
+    }
+    return $script:TKHote
+}
+
 function Show-TKBanner {
     <#
     .SYNOPSIS
@@ -255,11 +269,7 @@ function Show-TKBanner {
         [bool] $Simulation
     )
 
-    # Lues une seule fois par session (requêtes CIM).
-    if (-not $script:TKHote) {
-        $script:TKHote = Get-TKHostInfo
-    }
-    Write-TKLines -Lines (Format-TKBanner -HostInfo $script:TKHote -Environnement $Environnement -Simulation $Simulation -Admin (Test-TKAdmin))
+    Write-TKLines -Lines (Format-TKBanner -HostInfo (Get-TKLauncherHost) -Environnement $Environnement -Simulation $Simulation -Admin (Test-TKAdmin))
     Write-TKMenuLine -Text ''
 }
 
@@ -273,6 +283,7 @@ function Show-TKHelp {
 
     Write-TKMenuLine -Text 'Aide' -Color Cyan
     Write-TKMenuLine -Text '  0      : bilan rapide, tous les diagnostics N1 en lecture seule, un seul rapport.'
+    Write-TKMenuLine -Text '           Sur un Windows Server, la santé du serveur (N2) s''ajoute.'
     Write-TKMenuLine -Text '  Numéro : lance le module correspondant dans un processus séparé.'
     Write-TKMenuLine -Text '  Après un diagnostic : D = détail (pourquoi, que faire), R = ouvrir le rapport.'
     Write-TKMenuLine -Text '  Résultats : [ OK ] correct, [ ! ] à surveiller, [ X ] critique, [ i ] information,'
@@ -380,6 +391,7 @@ function Invoke-TKQuickScan {
         détail à l'écran (TK_QUICKSCAN=1). Les vérifications sont ensuite réunies dans un
         rapport « Bilan rapide » (résumé pour le dirigeant, points critiques, points à
         surveiller, détail), puis un tableau de synthèse s'affiche. Renvoie 0.
+        Sur un Windows Server, les diagnostics « QuickScan: Server » s'ajoutent.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -398,7 +410,8 @@ function Invoke-TKQuickScan {
         [switch] $Interactive
     )
 
-    $eligibles = @($Modules | Where-Object { Test-TKQuickScanModule -Info $_ })
+    $serveur = [bool] (Get-TKLauncherHost).IsServer
+    $eligibles = @($Modules | Where-Object { Test-TKQuickScanModule -Info $_ -Server:$serveur })
     if ($eligibles.Count -eq 0) {
         Write-TKLog -Level Warning -Message 'Bilan rapide : aucun module de diagnostic N1 disponible sur cette machine.'
         return 0

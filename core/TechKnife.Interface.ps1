@@ -11,7 +11,8 @@ function Get-TKHostInfo {
     .DESCRIPTION
         Lecture seule ; chaque information illisible est remplacée par « inconnu ».
     .OUTPUTS
-        Objet : Machine, OS, User, DomainLabel (Domaine ou Groupe de travail), Domain.
+        Objet : Machine, OS, User, DomainLabel (Domaine ou Groupe de travail), Domain,
+        IsServer (Windows Server : ProductType différent de 1).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -23,11 +24,14 @@ function Get-TKHostInfo {
         User        = [System.Environment]::UserName
         DomainLabel = 'Domaine'
         Domain      = 'inconnu'
+        IsServer    = $false
     }
     if (Test-TKIsWindows) {
         try {
             $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
             $info.OS = ([string] $os.Caption).Trim()
+            # ProductType : 1 poste de travail, 2 contrôleur de domaine, 3 serveur.
+            $info.IsServer = ($null -ne $os.ProductType -and [int] $os.ProductType -ne 1)
             $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
             if ($cs.PartOfDomain) {
                 $info.Domain = [string] $cs.Domain
@@ -91,6 +95,9 @@ function Format-TKBanner {
     & $ajouter '-' 'Cyan'
     & $ajouter ('Machine           : ' + $HostInfo.Machine) 'Gray'
     & $ajouter ('Système           : ' + $HostInfo.OS) 'Gray'
+    if ($HostInfo.IsServer) {
+        & $ajouter 'Type de machine   : Serveur (bilan rapide : santé du serveur incluse)' 'Gray'
+    }
     & $ajouter ('Utilisateur       : ' + $HostInfo.User) 'Gray'
     & $ajouter (($HostInfo.DomainLabel).PadRight(18) + ': ' + $HostInfo.Domain) 'Gray'
     & $ajouter ('Droits admin      : ' + $droits) 'Gray'
@@ -205,15 +212,23 @@ function Test-TKQuickScanModule {
     .SYNOPSIS
         Indique si un module fait partie du bilan rapide : catégorie Diagnostic, niveau N1,
         lecture seule, sans droits administrateur obligatoires.
+    .DESCRIPTION
+        Sur un Windows Server (-Server), les diagnostics dont l'en-tête porte
+        « QuickScan: Server » s'ajoutent, quel que soit leur niveau.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
         [Parameter(Mandatory = $true)]
-        $Info
+        $Info,
+
+        [switch] $Server
     )
 
-    return ($Info.Category -eq 'Diagnostic' -and $Info.Level -eq 'N1' -and -not $Info.RequiresAdmin -and -not $Info.ModifiesSystem)
+    if ($Info.Category -ne 'Diagnostic' -or $Info.RequiresAdmin -or $Info.ModifiesSystem) {
+        return $false
+    }
+    return ($Info.Level -eq 'N1' -or ($Server -and $Info.QuickScan -eq 'Server'))
 }
 
 function Format-TKQuickScanTable {

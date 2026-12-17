@@ -2,6 +2,7 @@
 # lanceur commun des diagnostics (Invoke-TKDiagnostic).
 
 BeforeAll {
+    . (Join-Path (Join-Path $PSScriptRoot 'Helpers') 'Stubs.ps1')
     $script:Racine = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     Import-Module -Name (Join-Path (Join-Path $script:Racine 'core') 'TechKnife.Core.psm1') -Force
     $script:Env = [pscustomobject]@{ Root = 'R'; LogDir = 'C:\TK\logs'; ReportDir = 'C:\TK\reports'; IsFallback = $false; SessionId = '20261213-101500-abc123' }
@@ -39,6 +40,15 @@ Describe 'Format-TKBanner' {
         ($lignes | Where-Object { $_.Text -match 'Droits admin\s*: oui' }) | Should -Not -BeNullOrEmpty
     }
 
+    It 'affiche « Serveur » sur un Windows Server, rien de tel sur un poste' {
+        $serveur = [pscustomobject]@{ Machine = 'SRV'; OS = 'Windows Server 2022'; User = 'technicien'; DomainLabel = 'Domaine'; Domain = 'example.com'; IsServer = $true }
+        $lignes = @(Format-TKBanner -HostInfo $serveur -Environnement $script:Env -Simulation $false -Admin $false)
+        @($lignes | Where-Object { $_.Text -match 'Type de machine\s*: Serveur' }).Count | Should -Be 1
+        @($lignes | ForEach-Object { $_.Text.Length } | Select-Object -Unique).Count | Should -Be 1
+        $poste = @(Format-TKBanner -HostInfo $script:Hote -Environnement $script:Env -Simulation $false -Admin $false)
+        @($poste | Where-Object { $_.Text -match 'Serveur' }).Count | Should -Be 0
+    }
+
     It 'signale le repli dans le dossier temporaire' {
         $repli = [pscustomobject]@{ Root = 'R'; LogDir = '/tmp/TechKnife-1000/logs'; ReportDir = 'x'; IsFallback = $true; SessionId = '20261213-101500-abc123' }
         $texte = (Format-TKBanner -HostInfo $script:Hote -Environnement $repli -Simulation $false -Admin $false | ForEach-Object { $_.Text }) -join "`n"
@@ -50,6 +60,19 @@ Describe 'Format-TKBanner' {
         $lignes = @(Format-TKBanner -HostInfo $script:Hote -Environnement $long -Simulation $false -Admin $false)
         @($lignes | ForEach-Object { $_.Text.Length } | Select-Object -Unique).Count | Should -Be 1
         ($lignes | Where-Object { $_.Text -match '\.\.\.' }) | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-TKHostInfo : poste ou serveur' {
+    It 'ProductType <Type> : IsServer <Attendu>' -ForEach @(
+        @{ Type = 1; Attendu = $false }
+        @{ Type = 2; Attendu = $true }
+        @{ Type = 3; Attendu = $true }
+    ) {
+        Mock -ModuleName TechKnife.Core Test-TKIsWindows { $true }
+        $script:TypeMachine = $Type
+        Mock -ModuleName TechKnife.Core Get-CimInstance { [pscustomobject]@{ Caption = 'Windows'; ProductType = $script:TypeMachine; PartOfDomain = $false; Workgroup = 'WORKGROUP' } }
+        (Get-TKHostInfo).IsServer | Should -Be $Attendu
     }
 }
 
@@ -84,6 +107,17 @@ Describe 'Format-TKMenu' {
 Describe 'Test-TKQuickScanModule' {
     It 'retient les diagnostics N1 en lecture seule, sans droits admin' {
         Test-TKQuickScanModule -Info ([pscustomobject]@{ Category = 'Diagnostic'; Level = 'N1'; RequiresAdmin = $false; ModifiesSystem = $false }) | Should -BeTrue
+    }
+
+    It 'module QuickScan: Server : seulement sur un serveur, jamais s''il exige les droits ou modifie' {
+        $info = [pscustomobject]@{ Category = 'Diagnostic'; Level = 'N2'; RequiresAdmin = $false; ModifiesSystem = $false; QuickScan = 'Server' }
+        Test-TKQuickScanModule -Info $info | Should -BeFalse
+        Test-TKQuickScanModule -Info $info -Server | Should -BeTrue
+        $info.ModifiesSystem = $true
+        Test-TKQuickScanModule -Info $info -Server | Should -BeFalse
+        $info.ModifiesSystem = $false
+        $info.RequiresAdmin = $true
+        Test-TKQuickScanModule -Info $info -Server | Should -BeFalse
     }
 
     It 'écarte N2, ADMIN, MODIFIE et les autres catégories' {
