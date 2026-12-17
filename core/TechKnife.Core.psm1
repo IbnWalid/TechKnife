@@ -12,6 +12,8 @@ $script:TKUtf8SansBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentL
 . (Join-Path $PSScriptRoot 'TechKnife.Interface.ps1')
 # Évaluations partagées par plusieurs modules (espace disque, services, démarrage).
 . (Join-Path $PSScriptRoot 'TechKnife.Evaluations.ps1')
+# Moteur commun des corrections (plan, simulation, confirmation, avant / après).
+. (Join-Path $PSScriptRoot 'TechKnife.Remediation.ps1')
 
 function Test-TKIsWindows {
     <#
@@ -770,7 +772,8 @@ function Get-TKModules {
             $modules += $info
         }
     }
-    $modules | Sort-Object -Property Category, Name
+    # Les corrections viennent après les autres catégories : on diagnostique d'abord.
+    $modules | Sort-Object -Property { $_.Category -eq 'Correction' }, Category, Name
 }
 
 function Test-TKInteractive {
@@ -883,12 +886,15 @@ function Invoke-TKAction {
         Le code qui modifie le système.
     .PARAMETER Cible
         Sur quoi porte l'action (ex. « Client DNS »), pour le journal d'intervention.
+    .PARAMETER ArgumentList
+        Arguments transmis au script.
     .PARAMETER DryRun
         Mode simulation : rien n'est exécuté.
     .PARAMETER Force
         Exécute sans demander de confirmation.
     .OUTPUTS
-        Objet : Description, Executed, Success, Error.
+        Objet : Description, Executed, Success, Error, Summary. Summary est la phrase de bilan
+        du script, s'il renvoie un objet avec une propriété « Resume » ; elle est journalisée.
     .EXAMPLE
         Invoke-TKAction -Description 'Vider le cache DNS' -Cible 'Client DNS' -ScriptBlock { Clear-DnsClientCache } -DryRun
     #>
@@ -900,6 +906,8 @@ function Invoke-TKAction {
 
         [Parameter(Mandatory = $true)]
         [scriptblock] $ScriptBlock,
+
+        [object[]] $ArgumentList = @(),
 
         [string] $Cible = '',
 
@@ -913,6 +921,7 @@ function Invoke-TKAction {
         Executed    = $false
         Success     = $false
         Error       = $null
+        Summary     = ''
     }
 
     if ($DryRun) {
@@ -931,13 +940,17 @@ function Invoke-TKAction {
     $resultat.Executed = $true
     try {
         # 2>&1 : les erreurs non bloquantes du script sont récupérées au lieu d'être ignorées.
-        $flux = @(& $ScriptBlock 2>&1)
+        $flux = @(& $ScriptBlock @ArgumentList 2>&1)
         $erreurs = @($flux | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
         if ($erreurs.Count -gt 0) {
             $resultat.Error = $erreurs[0].Exception.Message
         }
         else {
             $resultat.Success = $true
+            $bilan = @($flux | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['Resume'] }) | Select-Object -Last 1
+            if ($bilan) {
+                $resultat.Summary = [string] $bilan.Resume
+            }
         }
     }
     catch {
@@ -945,8 +958,12 @@ function Invoke-TKAction {
     }
 
     if ($resultat.Success) {
-        Write-TKLog -Level Success -Message "$Description : réussi."
-        Write-TKIntervention -Action $Description -Cible $Cible -Type Modification -Resultat 'Réussi'
+        $texte = 'Réussi'
+        if ($resultat.Summary) {
+            $texte = "Réussi : $($resultat.Summary)"
+        }
+        Write-TKLog -Level Success -Message "$Description : $($texte.Substring(0, 1).ToLowerInvariant() + $texte.Substring(1))."
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Modification -Resultat $texte
     }
     else {
         Write-TKLog -Level Error -Message "$Description : échec ($($resultat.Error))"
@@ -1592,5 +1609,12 @@ Export-ModuleMember -Function @(
     'Test-TKLaptop',
     'Get-TKUptimeCheck',
     'Get-TKAutoServiceCheck',
-    'Get-TKVolumeSpaceCheck'
+    'Get-TKVolumeSpaceCheck',
+    'Format-TKSize',
+    'Test-TKRemoteSession',
+    'Invoke-TKNativeCommand',
+    'Test-TKSafePath',
+    'Get-TKOldFile',
+    'Remove-TKOldFile',
+    'Invoke-TKRemediation'
 )

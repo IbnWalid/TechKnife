@@ -154,6 +154,13 @@ Describe 'Get-TKModules' {
         ($liste | ForEach-Object { $_.Name }) -join '|' | Should -Be 'Fiche|Commun|Alpha réseau|Zeta réseau'
     }
 
+    It 'place les corrections après les autres catégories' {
+        $dossier = Join-Path (Join-Path $script:RacineTK 'modules') 'correction'
+        Write-ModuleTest -Chemin (Join-Path $dossier 'Clear-TKTest.ps1') -Lignes (Get-EnTete -Name 'Aaa' -Category 'Correction' -ModifiesSystem 'true')
+        $liste = @(Get-TKModules -Root $script:RacineTK -Platform Windows)
+        ($liste | ForEach-Object { $_.Name }) -join '|' | Should -Be 'Fiche|Commun|Alpha réseau|Zeta réseau|Aaa'
+    }
+
     It 'filtre par plateforme Linux (modules All inclus)' {
         $liste = @(Get-TKModules -Root $script:RacineTK -Platform Linux)
         ($liste | ForEach-Object { $_.Name }) -join '|' | Should -Be 'Infos Linux|Commun'

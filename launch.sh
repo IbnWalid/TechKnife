@@ -65,7 +65,11 @@ tk_load_modules() {
     fi
   done < <(find "${racine}/modules" -type f \( -name '*.sh' -o -name '*.ps1' \) -print0 2>/dev/null)
   if [[ ${#lignes[@]} -gt 0 ]]; then
-    mapfile -t TK_MODULES < <(printf '%s\n' "${lignes[@]}" | LC_ALL=C sort -f -t $'\t' -k3,3 -k2,2)
+    # Les corrections viennent après les autres catégories : on diagnostique d'abord.
+    mapfile -t TK_MODULES < <(
+      printf '%s\n' "${lignes[@]}" | awk -F'\t' '$3 != "Correction"' | LC_ALL=C sort -f -t $'\t' -k3,3 -k2,2
+      printf '%s\n' "${lignes[@]}" | awk -F'\t' '$3 == "Correction"' | LC_ALL=C sort -f -t $'\t' -k2,2
+    )
   fi
 }
 

@@ -320,3 +320,9 @@ MODULE
   [[ "$output" != *"Corriger (C)"* ]]
   [[ "$output" == *"Aucune correction disponible"* ]]
 }
+
+@test "les corrections sont listées après les autres catégories" {
+  { entete "Aaa" Linux false true | sed 's/Category: Tests/Category: Correction/'; } > "${RACINE_TK}/modules/tests/aaa.sh"
+  run bash "$LAUNCH" --root "$RACINE_TK" --list
+  [[ "$(grep -E '(Tests|Correction) : ' <<< "$output" | tail -n 1)" == *"Correction : "* ]]
+}

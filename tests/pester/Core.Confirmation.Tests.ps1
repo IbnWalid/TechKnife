@@ -142,8 +142,8 @@ Describe 'Invoke-TKAction' {
         $resultat.Error | Should -Be 'Accès refusé'
     }
 
-    It 'renvoie un objet Description, Executed, Success, Error' {
+    It 'renvoie un objet Description, Executed, Success, Error, Summary' {
         $resultat = Invoke-TKAction -Description 'd' -ScriptBlock { } -DryRun
-        @($resultat.PSObject.Properties.Name) | Should -Be @('Description', 'Executed', 'Success', 'Error')
+        @($resultat.PSObject.Properties.Name) | Should -Be @('Description', 'Executed', 'Success', 'Error', 'Summary')
     }
 }
