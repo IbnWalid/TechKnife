@@ -84,7 +84,7 @@ main() {
 
   local jours
   jours="$(tk_seuil JournauxConservationJours 30)"
-  tk_plan "$NL_TITRE" "inutile : les paquets se retéléchargent au besoin ; les journaux supprimés ne peuvent pas être récupérés." \
+  tk_plan "$NL_TITRE" "rien à annuler pour le cache (les paquets se retéléchargent au besoin) ; les journaux supprimés ne peuvent pas être récupérés." \
     "Vider le cache des paquets (apt-get clean)|Aucun effet sur les logiciels installés." \
     "Supprimer les journaux système de plus de ${jours} jours (journalctl --vacuum-time)|L'historique plus ancien ne sera plus consultable." \
     "Lister les anciens noyaux, sans les supprimer"
