@@ -261,8 +261,10 @@ Describe 'Anciens fichiers : Get-TKOldFile et Remove-TKOldFile' {
     It 'fichier verrouillé : ignoré et compté, sans erreur (Windows)' -Skip:(-not $script:SurWindows) {
         $flux = [System.IO.File]::Open((Join-Path $script:Temp 'vieux.tmp'), 'Open', 'ReadWrite', 'None')
         try {
-            $r = Remove-TKOldFile -Path $script:Temp -AllowedRoot $script:Temp -Days 7 -Confirm:$false -ErrorVariable erreurs
-            $erreurs.Count | Should -Be 0
+            # 2>&1 : ce qui s'afficherait en rouge (-ErrorVariable compte aussi les exceptions gérées).
+            $sortie = @(Remove-TKOldFile -Path $script:Temp -AllowedRoot $script:Temp -Days 7 -Confirm:$false 2>&1)
+            @($sortie | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }).Count | Should -Be 0
+            $r = $sortie[0]
             $r.Skipped | Should -Be 1
             $r.Resume | Should -Match '1 ignoré'
         }
