@@ -169,11 +169,11 @@ Colonne « Correction disponible » : module proposé par la touche `C` quand le
 
 | Id | Catégorie | Ce qui est vérifié | Droits admin | Correction disponible |
 |----|-----------|--------------------|--------------|-----------------------|
-| `linux-services-echec` | Services | Services systemd en échec | non | - |
+| `linux-services-echec` | Services | Services systemd en échec | non | Redémarrer un service en échec (`tk-restart-service`) |
 | `linux-charge` | Processeur | Charge moyenne par processeur | non | - |
 | `linux-memoire` | Mémoire | Mémoire disponible | non | - |
 | `linux-echange` | Mémoire | Espace d'échange (swap) | non | - |
-| `linux-disques` | Stockage | Espace libre des systèmes de fichiers locaux | non | - |
+| `linux-disques` | Stockage | Espace libre des systèmes de fichiers locaux | non | Nettoyage Linux (`tk-cleanup`) |
 | `linux-inodes` | Stockage | Inodes libres | non | - |
 | `linux-journal-erreurs` | Journal | Erreurs du journal depuis le démarrage | recommandés (groupe adm) | - |
 | `linux-oom` | Mémoire | Processus arrêtés faute de mémoire (OOM) | recommandés (groupe adm) | - |

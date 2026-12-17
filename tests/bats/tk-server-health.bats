@@ -190,3 +190,15 @@ statut() {
   ls "$RACINE_TK"/reports/rapport-sante-d-un-serveur-linux-*.txt
   [ "$(cut -f1 "$RACINE_TK"/logs/resultats-tk-server-health-*.tsv | sort -u | wc -l)" -eq 13 ]
 }
+
+@test "liens vers les corrections : services en échec, disque système ou /var plein ; pas pour /data" {
+  sh_eval_units 0 "apache2.service" > /dev/null
+  [ "$(tail -n 1 "$(tk_check_file)" | cut -f7)" = "tk-restart-service" ]
+  local entete='Sys. de fichiers Taille Utilisé Dispo Uti% Monté sur'
+  sh_eval_df linux-disques "Espace disque" "$entete"$'\n/dev/sda1 100 99 1 99% /' 15 5 "x" > /dev/null
+  [ "$(tail -n 1 "$(tk_check_file)" | cut -f7)" = "tk-cleanup" ]
+  sh_eval_df linux-disques "Espace disque" "$entete"$'\n/dev/sdb1 100 99 1 99% /data' 15 5 "x" > /dev/null
+  [ -z "$(tail -n 1 "$(tk_check_file)" | cut -f7)" ]
+  sh_eval_df linux-inodes "Inodes" "$entete"$'\n/dev/sda1 100 99 1 99% /' 15 5 "x" > /dev/null
+  [ -z "$(tail -n 1 "$(tk_check_file)" | cut -f7)" ]
+}
