@@ -50,6 +50,8 @@
     DisqueTemperatureCritiqueC         = 65
     # Dossiers qui gonflent souvent (TEMP, cache des mises à jour, Téléchargements).
     DossierVolumineuxAttentionMo       = 5000
+    # Nettoyage : seuls les fichiers temporaires de plus de N jours sont supprimés.
+    NettoyageAncienneteJours           = 7
     # Programmes lancés au démarrage de la session.
     ProgrammesDemarrageAttention       = 15
     # Travaux d'impression bloqués depuis plus de N minutes.

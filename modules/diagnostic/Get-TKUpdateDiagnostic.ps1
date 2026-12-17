@@ -156,7 +156,7 @@ function Get-TKMajServiceCheck {
         -Explanation 'Windows Update (wuauserv) recherche et installe les mises à jour ; BITS les télécharge en arrière-plan. Désactivés, ils empêchent le poste de se mettre à jour. Certains outils « d''optimisation » les désactivent sans prévenir.' `
         -Advice @('Demander si quelqu''un a volontairement désactivé ces services (outil d''optimisation, ancien technicien).',
             'Sur un parc géré, vérifier avec le N2 qu''aucune stratégie ne l''impose.',
-            'Le rétablissement du démarrage de ces services sera proposé par un module de correction.') -Data $donnees
+            'Escalader en N2 pour rétablir leur démarrage : TechKnife ne change pas un réglage peut-être voulu.') -Data $donnees
 }
 
 # --- Définitions et point d'entrée ---------------------------------------------

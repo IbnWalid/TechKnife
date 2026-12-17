@@ -144,6 +144,7 @@ function Get-TKEvtLastDate {
 #   Statut (fixe) ou CritiqueIds (critique si l'un de ces numéros apparaît, sinon Attention ;
 #   avec RepeteIds : Attention seulement si ces numéros se répètent, sinon Info)
 #   ou CritiqueSiAuMoins (critique à partir de N événements, sinon Attention).
+# Remediation (facultatif) : module de correction proposé par le launcher (touche C).
 $script:TKEvtRegles = @(
     @{
         Id          = 'evenements-ecrans-bleus'
@@ -227,6 +228,7 @@ $script:TKEvtRegles = @(
     },
     @{
         Id          = 'evenements-strategies'
+        Remediation = 'Update-TKGroupPolicy'
         Name        = 'Échecs de stratégie de groupe'
         LogName     = 'System'
         Providers   = @('Microsoft-Windows-GroupPolicy')
@@ -242,6 +244,7 @@ $script:TKEvtRegles = @(
     },
     @{
         Id          = 'evenements-delais-dns'
+        Remediation = 'Clear-TKDnsCache'
         Name        = 'Délais DNS dépassés'
         LogName     = 'System'
         Providers   = @('Microsoft-Windows-DNS-Client')
@@ -324,7 +327,7 @@ function Get-TKEvtRuleCheck {
     }
     return New-TKCheck -Id $Rule.Id -Category 'Événements' -Name $Rule.Name -Status $statut `
         -Finding "$nombre $($Rule.Quoi) en $Days jours, le dernier le $(Get-TKEvtLastDate -Events $Events)." `
-        -Explanation $Rule.Explanation -Advice $conseils -Data @(Format-TKEvtTable -Events $Events)
+        -Explanation $Rule.Explanation -Advice $conseils -Remediation ([string] $Rule.Remediation) -Data @(Format-TKEvtTable -Events $Events)
 }
 
 function Get-TKEvtAppCrashCheck {
@@ -366,7 +369,11 @@ function Get-TKEvtAppCrashCheck {
             }
         })
     $premier = $tableau[0]
-    return New-TKCheck -Id 'evenements-plantages-applications' -Category 'Événements' -Name 'Plantages d''applications' -Status Attention `
+    $correction = ''
+    if ($premier.Application -eq 'explorer.exe') {
+        $correction = 'Restart-TKExplorer'
+    }
+    return New-TKCheck -Id 'evenements-plantages-applications' -Category 'Événements' -Name 'Plantages d''applications' -Status Attention -Remediation $correction `
         -Finding ("$($Events.Count) plantage(s) ou blocage(s) d'application en $Days jours ; le plus fréquent : " +
             "$($premier.Application) ($($premier.Plantages + $premier.Blocages) fois).") `
         -Explanation 'Une application s''est fermée brutalement (1000) ou a cessé de répondre (1002). Un cas isolé est courant ; une même application qui plante souvent gêne le travail et peut perdre des données.' `
@@ -396,7 +403,8 @@ function Get-TKEventChecks {
         $definitions += @{
             Id        = $regle.Id
             Category  = 'Événements'
-            Name      = $regle.Name
+            Name        = $regle.Name
+            Remediation = $regle.Remediation
             Arguments = @($regle, $Days)
             Script    = {
                 param($Regle, $Jours)
@@ -409,6 +417,7 @@ function Get-TKEventChecks {
         Id        = 'evenements-plantages-applications'
         Category  = 'Événements'
         Name      = 'Plantages d''applications'
+        Remediation = @('Restart-TKExplorer')
         Arguments = @($Days)
         Script    = {
             param($Jours)

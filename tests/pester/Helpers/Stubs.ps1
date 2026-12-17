@@ -30,4 +30,9 @@ function Add-TKTestStub {
 Add-TKTestStub -Name 'Get-WinEvent' -Definition { param($FilterHashtable, $MaxEvents) }
 Add-TKTestStub -Name 'Get-CimInstance' -Definition { param($ClassName, $Namespace, $Filter) }
 Add-TKTestStub -Name 'Invoke-CimMethod' -Definition { param($Namespace, $ClassName, $MethodName) }
+Add-TKTestStub -Name 'Clear-DnsClientCache' -Definition { [CmdletBinding()] param() }
+Add-TKTestStub -Name 'Delete-DeliveryOptimizationCache' -Definition { [CmdletBinding()] param([switch] $Force) }
+Add-TKTestStub -Name 'Clear-RecycleBin' -Definition { [CmdletBinding()] param($DriveLetter, [switch] $Force) }
+Add-TKTestStub -Name 'Start-Service' -Definition { [CmdletBinding()] param($Name) }
+Add-TKTestStub -Name 'Stop-Service' -Definition { [CmdletBinding()] param($Name, [switch] $Force) }
 Add-TKTestStub -Name 'Get-BitLockerVolume' -Definition { param($MountPoint) }

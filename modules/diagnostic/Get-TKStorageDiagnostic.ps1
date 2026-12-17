@@ -228,12 +228,17 @@ function Get-TKStoFolderCheck {
     if ($gros.Count -eq 0) {
         return New-TKCheck -Id 'stockage-dossiers-volumineux' -Category 'Espace disque' -Name 'Dossiers volumineux' -Status OK -Finding "$resume." -Data $donnees
     }
-    return New-TKCheck -Id 'stockage-dossiers-volumineux' -Category 'Espace disque' -Name 'Dossiers volumineux' -Status Attention `
+    # Seul le dossier TEMP a une correction ; Téléchargements n'est que signalé.
+    $correction = ''
+    if (@($gros | Where-Object { $_.Label -like '*TEMP*' }).Count -gt 0) {
+        $correction = 'Clear-TKTempFiles'
+    }
+    return New-TKCheck -Id 'stockage-dossiers-volumineux' -Category 'Espace disque' -Name 'Dossiers volumineux' -Status Attention -Remediation $correction `
         -Finding "Dossier(s) de plus de $seuil Mo : $(($gros | ForEach-Object { "$($_.Label) ($($_.SizeMB) Mo)" }) -join ', ')." `
         -Explanation 'Les fichiers temporaires et le cache de Windows Update peuvent souvent être vidés sans perte ; le dossier Téléchargements contient en revanche des fichiers de l''utilisateur.' `
         -Advice @('Téléchargements : trier avec l''utilisateur, ne rien supprimer sans son accord.',
-            'Fichiers temporaires et cache Windows Update : le nettoyage sera proposé par un module de correction.',
-            'En attendant, l''outil Windows « Nettoyage de disque » permet de libérer cet espace en toute sécurité.') -Data $donnees
+            'Fichiers temporaires : lancer la correction « Nettoyage des fichiers temporaires ».',
+            'Cache Windows Update : l''outil Windows « Nettoyage de disque » permet de libérer cet espace en toute sécurité.') -Data $donnees
 }
 
 function Get-TKStoBitLockerCheck {
@@ -266,10 +271,10 @@ function Get-TKStorageChecks {
     [CmdletBinding()]
     param()
     @(
-        @{ Id = 'stockage-espace'; Category = 'Espace disque'; Name = 'Espace libre des volumes'; Script = {
-                Get-TKVolumeSpaceCheck -Id 'stockage-espace' -Volumes @(Get-TKStoVolume) }
+        @{ Id = 'stockage-espace'; Category = 'Espace disque'; Name = 'Espace libre des volumes'; Remediation = 'Clear-TKTempFiles'; Script = {
+                Get-TKVolumeSpaceCheck -Id 'stockage-espace' -Remediation 'Clear-TKTempFiles' -Volumes @(Get-TKStoVolume) }
         },
-        @{ Id = 'stockage-dossiers-volumineux'; Category = 'Espace disque'; Name = 'Dossiers volumineux'; Script = {
+        @{ Id = 'stockage-dossiers-volumineux'; Category = 'Espace disque'; Name = 'Dossiers volumineux'; Remediation = 'Clear-TKTempFiles'; Script = {
                 Get-TKStoFolderCheck -Folders @(Get-TKStoWatchedFolder | ForEach-Object {
                         [pscustomobject]@{ Label = $_.Label; Path = $_.Path; SizeMB = (Get-TKStoFolderSize -Path $_.Path) }
                     }) }

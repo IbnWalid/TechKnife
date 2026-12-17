@@ -45,14 +45,6 @@ Import-Module -Name (Join-Path (Join-Path $script:TKRacineOutil 'core') 'TechKni
 
 # --- Lectures (lecture seule, simulées dans les tests) -------------------------
 
-function Get-TKDomComputer {
-    <# .SYNOPSIS Appartenance au domaine (Win32_ComputerSystem) : PartOfDomain, Domain. #>
-    [CmdletBinding()]
-    param()
-    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
-    [pscustomobject]@{ PartOfDomain = [bool] $cs.PartOfDomain; Domain = [string] $cs.Domain }
-}
-
 function Test-TKDomSecureChannel {
     <#
     .SYNOPSIS
@@ -74,55 +66,6 @@ function Test-TKDomSecureChannel {
     return ($LASTEXITCODE -eq 0)
 }
 
-function Get-TKDomTimeSource {
-    <#
-    .SYNOPSIS
-        Source de temps configurée, lue dans le registre du service W32Time (lisible sans
-        droits administrateur, contrairement à « w32tm /query /source ») :
-        'domaine' (Type NT5DS), nom du serveur NTP (Type NTP), ou 'aucune' (NoSync).
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param()
-    $p = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' -ErrorAction Stop
-    switch ([string] $p.Type) {
-        'NT5DS' { return 'domaine' }
-        'AllSync' { return 'domaine' }
-        'NoSync' { return 'aucune' }
-        default {
-            # Premier serveur de la liste, sans ses options (ex. « time.windows.com,0x9 »).
-            return ((([string] $p.NtpServer).Trim() -split '\s+')[0] -split ',')[0]
-        }
-    }
-}
-
-function Get-TKDomStripchart {
-    <# .SYNOPSIS Une mesure de décalage d'heure avec une source (w32tm /stripchart). #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [string] $Target
-    )
-    @(& w32tm.exe /stripchart "/computer:$Target" /samples:1 /dataonly 2>&1 | ForEach-Object { [string] $_ })
-}
-
-function Get-TKDomLastPolicy {
-    <#
-    .SYNOPSIS
-        Date de la dernière application des stratégies ordinateur, ou $null si inconnue.
-    #>
-    [CmdletBinding()]
-    param()
-    $cle = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\State\Machine\Extension-List\{00000000-0000-0000-0000-000000000000}'
-    $v = Get-ItemProperty -LiteralPath $cle -ErrorAction SilentlyContinue
-    if ($null -eq $v -or $null -eq $v.EndTimeHi) {
-        return $null
-    }
-    # Date au format FILETIME, découpée en deux moitiés de 32 bits.
-    $filetime = ([int64] [uint32] $v.EndTimeHi -shl 32) -bor [int64] [uint32] $v.EndTimeLo
-    return [datetime]::FromFileTime($filetime)
-}
-
 function Get-TKDomNetworkDrive {
     <# .SYNOPSIS Lecteurs réseau de la session (Win32_NetworkConnection). #>
     [CmdletBinding()]
@@ -139,25 +82,6 @@ function Get-TKDomCurrentProfile {
 }
 
 # --- Analyses et évaluations (sans accès au système) ----------------------------
-
-function ConvertFrom-TKStripchart {
-    <#
-    .SYNOPSIS
-        Extrait le décalage en secondes d'une sortie de w32tm /stripchart /dataonly
-        (ex. « 23:07:47, -00.0385715s »), ou $null si aucune mesure n'est lisible.
-    #>
-    [CmdletBinding()]
-    param(
-        [AllowEmptyCollection()]
-        [string[]] $Lines = @()
-    )
-    foreach ($ligne in $Lines) {
-        if ($ligne -match '^\s*\d{1,2}:\d{2}:\d{2},\s*([+-]?\d+[.,]\d+)s\s*$') {
-            return [double]::Parse(($Matches[1] -replace ',', '.'), [System.Globalization.CultureInfo]::InvariantCulture)
-        }
-    }
-    return $null
-}
 
 function Get-TKDomMembershipCheck {
     <# .SYNOPSIS Appartenance au domaine et canal sécurisé. #>
@@ -220,10 +144,10 @@ function Get-TKDomTimeCheck {
     }
     $statut = 'Attention'
     if ($ecart -ge $critique) { $statut = 'Critique' }
-    return New-TKCheck -Id 'domaine-heure' -Category 'Heure' -Name 'Décalage d''heure' -Status $statut -Finding $constat `
+    return New-TKCheck -Id 'domaine-heure' -Category 'Heure' -Name 'Décalage d''heure' -Status $statut -Finding $constat -Remediation 'Sync-TKTime' `
         -Explanation 'L''authentification Kerberos du domaine refuse par défaut un écart de plus de 5 minutes : au-delà, ouverture de session, lecteurs réseau et messagerie échouent. Une horloge mal réglée fausse aussi la date des fichiers et des journaux, et peut faire refuser des certificats de sites web.' `
         -Advice @('Vérifier le fuseau horaire du poste (Paramètres > Heure et langue).',
-            'Lancer une synchronisation depuis Paramètres > Heure et langue > Date et heure > « Synchroniser maintenant ».',
+            'Lancer la correction « Synchroniser l''heure » (ou Paramètres > Heure et langue > « Synchroniser maintenant »).',
             'Si l''écart revient, la pile de la carte mère est peut-être usée, ou la source de temps est injoignable : escalader en N2.')
 }
 
@@ -250,9 +174,10 @@ function Get-TKDomPolicyCheck {
     if ($jours -lt $seuil) {
         return New-TKCheck -Id 'domaine-strategies' -Category 'Domaine' -Name 'Stratégies de groupe' -Status OK -Finding $constat
     }
-    return New-TKCheck -Id 'domaine-strategies' -Category 'Domaine' -Name 'Stratégies de groupe' -Status Attention -Finding $constat `
+    return New-TKCheck -Id 'domaine-strategies' -Category 'Domaine' -Name 'Stratégies de groupe' -Status Attention -Finding $constat -Remediation 'Update-TKGroupPolicy' `
         -Explanation 'Les stratégies de groupe se réappliquent normalement toutes les 90 minutes quand le poste est sur le réseau de l''entreprise. Une date ancienne signifie que le poste ne joint plus le domaine, ou qu''il a été longtemps hors du réseau.' `
         -Advice @('Vérifier que le poste est sur le réseau de l''entreprise ou le VPN.',
+            'Lancer la correction « Réappliquer les stratégies de groupe ».',
             'Lancer le module « Événements critiques expliqués » : les échecs de stratégie y sont expliqués.',
             'Escalader en N2 si le poste est au bureau et que la date ne change pas.')
 }
@@ -318,7 +243,7 @@ function Get-TKDomainChecks {
     param()
     @(
         @{ Id = 'domaine-canal-securise'; Category = 'Domaine'; Name = 'Domaine et canal sécurisé'; Script = {
-                $poste = Get-TKDomComputer
+                $poste = Get-TKDomainMembership
                 $canal = $null
                 $erreur = ''
                 if ($poste.PartOfDomain) {
@@ -331,22 +256,16 @@ function Get-TKDomainChecks {
                 }
                 Get-TKDomMembershipCheck -Computer $poste -SecureChannel $canal -ErrorText $erreur }
         },
-        @{ Id = 'domaine-strategies'; Category = 'Domaine'; Name = 'Stratégies de groupe'; Script = {
-                $poste = Get-TKDomComputer
+        @{ Id = 'domaine-strategies'; Category = 'Domaine'; Name = 'Stratégies de groupe'; Remediation = 'Update-TKGroupPolicy'; Script = {
+                $poste = Get-TKDomainMembership
                 $date = $null
-                if ($poste.PartOfDomain) { $date = Get-TKDomLastPolicy }
+                if ($poste.PartOfDomain) { $date = Get-TKLastPolicyDate }
                 Get-TKDomPolicyCheck -PartOfDomain $poste.PartOfDomain -LastApplied $date }
         },
-        @{ Id = 'domaine-heure'; Category = 'Heure'; Name = 'Décalage d''heure'; Script = {
-                $poste = Get-TKDomComputer
-                $source = Get-TKDomTimeSource
-                # Poste au domaine : comparaison avec le domaine ; sinon avec la source configurée.
-                $cible = $source
-                if ($poste.PartOfDomain) { $cible = $poste.Domain }
-                $decalage = $null
-                if ($cible -and $cible -ne 'aucune' -and $cible -ne 'domaine') {
-                    $decalage = ConvertFrom-TKStripchart -Lines @(Get-TKDomStripchart -Target $cible)
-                }
+        @{ Id = 'domaine-heure'; Category = 'Heure'; Name = 'Décalage d''heure'; Remediation = 'Sync-TKTime'; Script = {
+                $poste = Get-TKDomainMembership
+                $source = Get-TKTimeSource
+                $decalage = Get-TKTimeOffset -Source $source -Membership $poste
                 Get-TKDomTimeCheck -Source $source -OffsetSeconds $decalage -PartOfDomain $poste.PartOfDomain }
         },
         @{ Id = 'domaine-lecteurs-reseau'; Category = 'Session'; Name = 'Lecteurs réseau'; Script = {

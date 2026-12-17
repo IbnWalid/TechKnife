@@ -366,8 +366,8 @@ function Get-TKServerChecks {
         @{ Id = 'serveur-services-arretes'; Category = 'Services'; Name = 'Services automatiques arrêtés'; Script = {
                 Get-TKAutoServiceCheck -Id 'serveur-services-arretes' -Services @(Get-TKSrvService -Filter "StartMode='Auto' AND State<>'Running'") }
         },
-        @{ Id = 'serveur-espace'; Category = 'Espace disque'; Name = 'Espace libre des volumes'; Script = {
-                Get-TKVolumeSpaceCheck -Id 'serveur-espace' -Volumes @(Get-TKSrvVolume) }
+        @{ Id = 'serveur-espace'; Category = 'Espace disque'; Name = 'Espace libre des volumes'; Remediation = 'Clear-TKTempFiles'; Script = {
+                Get-TKVolumeSpaceCheck -Id 'serveur-espace' -Remediation 'Clear-TKTempFiles' -Volumes @(Get-TKSrvVolume) }
         },
         @{ Id = 'serveur-certificats'; Category = 'Certificats'; Name = 'Certificats de l''ordinateur'; Script = {
                 Get-TKSrvCertificateCheck -Certificates @(Get-TKSrvCertificate) }

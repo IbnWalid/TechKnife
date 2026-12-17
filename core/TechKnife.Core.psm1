@@ -247,6 +247,17 @@ function Initialize-TKEnvironment {
     return $script:TKEnvironnement
 }
 
+function Get-TKEnvironment {
+    <#
+    .SYNOPSIS
+        Environnement de la session en cours (dossiers, identifiant), ou $null avant Initialize-TKEnvironment.
+    #>
+    [CmdletBinding()]
+    param()
+
+    return $script:TKEnvironnement
+}
+
 function Write-TKConsole {
     <#
     .SYNOPSIS
@@ -1610,6 +1621,13 @@ Export-ModuleMember -Function @(
     'Get-TKUptimeCheck',
     'Get-TKAutoServiceCheck',
     'Get-TKVolumeSpaceCheck',
+    'Get-TKEnvironment',
+    'Get-TKDomainMembership',
+    'Get-TKTimeSource',
+    'Get-TKTimeStripchart',
+    'Get-TKTimeOffset',
+    'ConvertFrom-TKStripchart',
+    'Get-TKLastPolicyDate',
     'Format-TKSize',
     'Test-TKRemoteSession',
     'Invoke-TKNativeCommand',
