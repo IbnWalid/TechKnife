@@ -1,0 +1,44 @@
+Bilan rapide
+============
+Machine : PC-DEMO-01 - Date : 01/12/2026 09:30 - TechKnife 0.1.0 - Session : 20261201-093000-a1b2c3
+Bilan : 8 OK · 2 à surveiller · 1 critique · 1 non vérifiée.
+
+Résumé : Sur 12 points vérifiés : 1 point critique et 2 points à surveiller. Les points critiques demandent une action rapide. 1 point(s) n'ont pas pu être vérifiés.
+
+POINTS CRITIQUES
+
+[CRITIQUE] Dernier correctif installé : Dernier correctif installé il y a 74 jours.
+  Pourquoi : Un poste qui ne reçoit plus de correctifs reste exposé aux failles corrigées depuis.
+  1. Lancer Windows Update et noter l'erreur éventuelle.
+  2. Proposer la correction « Réparer Windows Update ».
+  3. Escalader en N2 si l'échec persiste.
+
+POINTS À SURVEILLER
+
+[À SURVEILLER] Espace libre des volumes : Espace libre faible : C: 38 Go libres (16 %).
+  Pourquoi : Un volume presque plein ralentit Windows, empêche les mises à jour de s'installer et peut faire échouer l'enregistrement de documents. Seuils : à surveiller sous 20 %, critique sous 10 % d'espace libre.
+  1. Regarder la vérification « Dossiers volumineux » ci-dessous pour trouver ce qui prend de la place.
+  2. Avec l'utilisateur, vider la corbeille et trier le dossier Téléchargements.
+  3. Disque système : lancer la correction « Nettoyage des fichiers temporaires » ; escalader en N2 si l'espace reste insuffisant (disque à agrandir).
+
+[À SURVEILLER] Résolution de noms Internet : example.com est résolu, mais en 1 850 ms (seuil : 1 000 ms).
+  Pourquoi : Une résolution de noms lente donne l'impression qu'Internet « rame » à chaque nouvelle page.
+  1. Vider le cache DNS (correction proposée).
+  2. Si la lenteur persiste, vérifier les serveurs DNS 192.0.2.10 et 192.0.2.11.
+  3. Escalader en N2 si plusieurs postes sont touchés.
+
+DÉTAIL DES VÉRIFICATIONS
+  [ ! ]  Espace libre faible : C: 38 Go libres (16 %). (Espace disque)
+  [ OK ] Dernier démarrage complet il y a 3 jour(s) (le 28/11/2026 07:30). (Démarrage)
+  [ OK ] 16 Go installés, 58 % utilisés. (Mémoire)
+  [ OK ] La passerelle 192.0.2.1 répond (2 ms). (Passerelle)
+  [ ! ]  example.com est résolu, mais en 1 850 ms (seuil : 1 000 ms). (DNS)
+  [ OK ] Le poste est membre du domaine exemple.local et le canal sécurisé est valide. (Domaine)
+  [ OK ] Écart de 0,4 s avec le contrôleur de domaine. (Heure)
+  [ X ]  Dernier correctif installé il y a 74 jours. (Mises à jour)
+  [ OK ] Le service est démarré, aucun travail bloqué. (Spouleur)
+  [ OK ] Aucun périphérique en erreur dans le Gestionnaire de périphériques. (Périphériques)
+  [ OK ] Microsoft Defender Antivirus est actif et à jour (signatures de moins de 24 h). (Protection)
+  [ ? ]  Journal Système illisible sans droits administrateur. (Événements)
+
+Journal d'intervention : intervention-20261201-093000-a1b2c3.txt ou .html (même dossier).

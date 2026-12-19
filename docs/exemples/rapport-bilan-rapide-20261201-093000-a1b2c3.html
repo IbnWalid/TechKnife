@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Bilan rapide</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:960px;margin:2em auto;color:#222;line-height:1.4}header{border-bottom:2px solid #333;margin-bottom:1em}h1{font-size:1.6em;margin:.2em 0}.meta{color:#555;font-size:.9em}section{margin:1.2em 0;page-break-inside:avoid}h2{font-size:1.2em;margin:.2em 0}.resume{font-weight:600}table{border-collapse:collapse;width:100%;margin:.4em 0}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}th{background:#f2f2f2}.statut{display:inline-block;padding:1px 8px;border:1px solid;border-radius:3px;font-size:.85em;font-weight:700}.ok{color:#1e6b1e}.attention{color:#8a5a00}.critique{color:#a01818}.info{color:#0b5f73}.nonverifie{color:#666}.dirigeant{border:2px solid #333;padding:.4em 1em;background:#fafafa}.verif{border-left:4px solid #ccc;padding-left:.8em}footer{border-top:1px solid #999;margin-top:2em;padding-top:.5em;color:#555;font-size:.9em}@media print{body{margin:0;max-width:none}}</style>
+</head><body>
+<header><h1>Bilan rapide</h1>
+<p class="meta">Machine : PC-DEMO-01 - Date : 01/12/2026 09:30 - TechKnife 0.1.0 - Session : 20261201-093000-a1b2c3</p>
+<p>Bilan : 8 OK &#183; 2 &#224; surveiller &#183; 1 critique &#183; 1 non v&#233;rifi&#233;e.</p></header>
+<section class="dirigeant"><h2>Résumé pour le dirigeant</h2><p>Sur 12 points vérifiés : 1 point critique et 2 points à surveiller. Les points critiques demandent une action rapide. 1 point(s) n'ont pas pu être vérifiés.</p></section>
+<section><h2>Points critiques</h2>
+<div class="verif"><h3><span class="statut critique">CRITIQUE</span> Dernier correctif install&#233;</h3>
+<p class="resume">Dernier correctif install&#233; il y a 74 jours.</p>
+<p><strong>Pourquoi :</strong> Un poste qui ne re&#231;oit plus de correctifs reste expos&#233; aux failles corrig&#233;es depuis.</p>
+<p><strong>Que faire :</strong></p><ol><li>Lancer Windows Update et noter l&#39;erreur &#233;ventuelle.</li><li>Proposer la correction &#171; R&#233;parer Windows Update &#187;.</li><li>Escalader en N2 si l&#39;&#233;chec persiste.</li></ol>
+</div>
+</section>
+<section><h2>Points à surveiller</h2>
+<div class="verif"><h3><span class="statut attention">À SURVEILLER</span> Espace libre des volumes</h3>
+<p class="resume">Espace libre faible : C: 38 Go libres (16 %).</p>
+<p><strong>Pourquoi :</strong> Un volume presque plein ralentit Windows, emp&#234;che les mises &#224; jour de s&#39;installer et peut faire &#233;chouer l&#39;enregistrement de documents. Seuils : &#224; surveiller sous 20 %, critique sous 10 % d&#39;espace libre.</p>
+<p><strong>Que faire :</strong></p><ol><li>Regarder la v&#233;rification &#171; Dossiers volumineux &#187; ci-dessous pour trouver ce qui prend de la place.</li><li>Avec l&#39;utilisateur, vider la corbeille et trier le dossier T&#233;l&#233;chargements.</li><li>Disque syst&#232;me : lancer la correction &#171; Nettoyage des fichiers temporaires &#187; ; escalader en N2 si l&#39;espace reste insuffisant (disque &#224; agrandir).</li></ol>
+<table><tr><th>Volume</th><th>Nom</th><th>Taille (Go)</th><th>Libre (Go)</th><th>Libre (%)</th><th>&#201;tat</th></tr>
+<tr><td>C:</td><td>Syst&#232;me</td><td>237</td><td>38</td><td>16</td><td>Attention</td></tr>
+<tr><td>D:</td><td>Donn&#233;es</td><td>931</td><td>512</td><td>54</td><td>OK</td></tr>
+</table>
+</div>
+<div class="verif"><h3><span class="statut attention">À SURVEILLER</span> R&#233;solution de noms Internet</h3>
+<p class="resume">example.com est r&#233;solu, mais en 1 850 ms (seuil : 1 000 ms).</p>
+<p><strong>Pourquoi :</strong> Une r&#233;solution de noms lente donne l&#39;impression qu&#39;Internet &#171; rame &#187; &#224; chaque nouvelle page.</p>
+<p><strong>Que faire :</strong></p><ol><li>Vider le cache DNS (correction propos&#233;e).</li><li>Si la lenteur persiste, v&#233;rifier les serveurs DNS 192.0.2.10 et 192.0.2.11.</li><li>Escalader en N2 si plusieurs postes sont touch&#233;s.</li></ol>
+</div>
+</section>
+<section><h2>Détail des vérifications</h2>
+<table><tr><th>Statut</th><th>Catégorie</th><th>Vérification</th><th>Constat</th></tr>
+<tr><td><span class="statut attention">À SURVEILLER</span></td><td>Espace disque</td><td>Espace libre des volumes</td><td>Espace libre faible : C: 38 Go libres (16 %).</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>D&#233;marrage</td><td>Temps depuis le d&#233;marrage</td><td>Dernier d&#233;marrage complet il y a 3 jour(s) (le 28/11/2026 07:30).</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>M&#233;moire</td><td>M&#233;moire vive</td><td>16 Go install&#233;s, 58 % utilis&#233;s.</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>Passerelle</td><td>Passerelle par d&#233;faut</td><td>La passerelle 192.0.2.1 r&#233;pond (2 ms).</td></tr>
+<tr><td><span class="statut attention">À SURVEILLER</span></td><td>DNS</td><td>R&#233;solution de noms Internet</td><td>example.com est r&#233;solu, mais en 1 850 ms (seuil : 1 000 ms).</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>Domaine</td><td>Domaine et canal s&#233;curis&#233;</td><td>Le poste est membre du domaine exemple.local et le canal s&#233;curis&#233; est valide.</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>Heure</td><td>D&#233;calage d&#39;heure</td><td>&#201;cart de 0,4 s avec le contr&#244;leur de domaine.</td></tr>
+<tr><td><span class="statut critique">CRITIQUE</span></td><td>Mises &#224; jour</td><td>Dernier correctif install&#233;</td><td>Dernier correctif install&#233; il y a 74 jours.</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>Spouleur</td><td>Spouleur d&#39;impression</td><td>Le service est d&#233;marr&#233;, aucun travail bloqu&#233;.</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>P&#233;riph&#233;riques</td><td>P&#233;riph&#233;riques en erreur</td><td>Aucun p&#233;riph&#233;rique en erreur dans le Gestionnaire de p&#233;riph&#233;riques.</td></tr>
+<tr><td><span class="statut ok">OK</span></td><td>Protection</td><td>Antivirus</td><td>Microsoft Defender Antivirus est actif et &#224; jour (signatures de moins de 24 h).</td></tr>
+<tr><td><span class="statut nonverifie">NON VÉRIFIÉ</span></td><td>&#201;v&#233;nements</td><td>Arr&#234;ts inattendus</td><td>Journal Syst&#232;me illisible sans droits administrateur.</td></tr>
+</table>
+<div class="verif"><h3><span class="statut nonverifie">NON VÉRIFIÉ</span> Arr&#234;ts inattendus</h3>
+<p class="resume">Journal Syst&#232;me illisible sans droits administrateur.</p>
+<p><strong>Pourquoi :</strong> Relancer TechKnife en administrateur pour v&#233;rifier ce point.</p>
+</div>
+</section>
+<footer>Ce qui a été consulté, modifié ou simulé pendant cette session : voir le journal d'intervention <a href="intervention-20261201-093000-a1b2c3.html">intervention-20261201-093000-a1b2c3.html</a> (même dossier).</footer>
+</body></html>

@@ -27,6 +27,17 @@ Sans menu : `.\Launch.ps1 -List` pour la liste, `.\Launch.ps1 -Module Get-TKSyst
 2. Lancez `bash launch.sh` (toujours avec `bash` : la FAT ne conserve pas le droit d'exécution).
 3. Choisissez un module ; `bash launch.sh --list` et `bash launch.sh --module tk-system-info --dry-run` fonctionnent aussi.
 
+## À quoi ça ressemble
+
+- [Sortie console](docs/exemples/sortie-console.md) : bannière, menu, bilan rapide, correction et résumé.
+- [Rapport du bilan rapide](docs/exemples/rapport-bilan-rapide-20261201-093000-a1b2c3.html) (HTML autonome, imprimable)
+  et sa [version texte](docs/exemples/rapport-bilan-rapide-20261201-093000-a1b2c3.txt).
+- [Résumé de l'intervention remis au client](docs/exemples/intervention-20261201-093000-a1b2c3.txt) : ce qui a été
+  consulté, modifié et simulé.
+
+Les exemples sont produits par les vraies fonctions de TechKnife, à partir de données fictives
+(`tools/New-TKSampleReports.ps1`). Un test vérifie qu'ils sont à jour et ne contiennent aucune donnée réelle.
+
 ## Ce qui rend TechKnife digne de confiance
 
 - **Simulation d'abord** : toute action qui modifie le système passe par le mode simulation
