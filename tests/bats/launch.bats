@@ -326,3 +326,36 @@ MODULE
   run bash "$LAUNCH" --root "$RACINE_TK" --list
   [[ "$(grep -E '(Tests|Correction) : ' <<< "$output" | tail -n 1)" == *"Correction : "* ]]
 }
+
+@test "correction lancée seule (menu) : revérification des points qu'elle traite, état après au journal" {
+  preparer_correction
+  mkdir -p "${RACINE_TK}/core"
+  printf 'corr\tdiag\tpoint-disque\tEspace disque\n# commentaire\nautre\tdiag\tpoint-sain\tAutre\n' > "${RACINE_TK}/core/liens-corrections.tsv"
+  local numero
+  numero="$(printf '%s\n' "${TK_MODULES[@]}" | grep -n '^corr' | cut -d: -f1)"
+  run tk_menu "$RACINE_TK" 0 <<< "${numero}"$'\no\n\nQ\nn\n'
+  [[ "$output" == *"Revérifier les points que traite « Correction bash » (Espace disque) ?"* ]]
+  [[ "$output" == *"Après : [ OK ] Place suffisante."* ]]
+  [[ "$output" != *"Point sain."* ]]
+  grep -q 'État après correction : Espace disque.*OK - Place suffisante' "${TK_LOG_DIR}/intervention-${TK_SESSION_ID}.jsonl"
+}
+
+@test "correction lancée seule : rien en simulation, rien si annulée (code 2), rien sans lien" {
+  preparer_correction
+  mkdir -p "${RACINE_TK}/core"
+  printf 'corr\tdiag\tpoint-disque\tEspace disque\n' > "${RACINE_TK}/core/liens-corrections.tsv"
+  local ligne
+  ligne="$(printf '%s\n' "${TK_MODULES[@]}" | grep '^corr')"
+  run tk_reverify_after "$ligne" "$RACINE_TK" 1 0
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Revérifier"* ]]
+  run tk_reverify_after "$ligne" "$RACINE_TK" 0 2
+  [[ "$output" != *"Revérifier"* ]]
+  run tk_reverify_after "$(printf '%s\n' "${TK_MODULES[@]}" | grep '^diag')" "$RACINE_TK" 0 0
+  [[ "$output" != *"Revérifier"* ]]
+  : > "${RACINE_TK}/core/liens-corrections.tsv"
+  run tk_reverify_after "$ligne" "$RACINE_TK" 0 0 <<< $'o\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Revérifier"* ]]
+  [ ! -e "$TRACE" ]
+}

@@ -573,7 +573,7 @@ _tk_champs() {
 # Enregistre une vérification, l'inscrit au journal d'intervention (Consultation)
 # et affiche sa ligne. Catégorie par défaut : TK_CHECK_CATEGORY, sinon « Général ».
 # Correction : identifiant du module de correction, proposé par le launcher (touche C).
-# TK_ONLY_CHECK=<id> : seule cette vérification est retenue (revérification d'un point).
+# TK_ONLY_CHECK=<id>[,<id>…] : seules ces vérifications sont retenues (revérification).
 tk_check() {
   local id="${1:-}" statut="${2:-}" constat="${3:-}" explication="${4:-}" conseils="${5:-}"
   local categorie="${6:-${TK_CHECK_CATEGORY:-Général}}" correction="${7:-}"
@@ -581,7 +581,7 @@ tk_check() {
     printf '[X] tk_check : id, statut (OK, Info, Attention, Critique, NonVerifie) et constat requis.\n' >&2
     return 1
   fi
-  if [[ -n "${TK_ONLY_CHECK:-}" && "$id" != "$TK_ONLY_CHECK" ]]; then
+  if [[ -n "${TK_ONLY_CHECK:-}" && ",${TK_ONLY_CHECK// /}," != *",${id},"* ]]; then
     return 0
   fi
   if [[ -n "${TK_LOG_DIR:-}" && -n "${TK_SESSION_ID:-}" ]]; then

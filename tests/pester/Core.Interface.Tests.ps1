@@ -251,6 +251,19 @@ Describe 'Revérification d''un seul point (TK_ONLY_CHECK)' {
         @($r.Checks).Count | Should -Be 1
         @($r.Checks)[0].Id | Should -Be 'deux'
     }
+
+    It 'accepte une liste séparée par des virgules (revérification après une correction lancée seule)' {
+        $racineTest = Join-Path $TestDrive 'liste'
+        $environnement = Initialize-TKEnvironment -Root $racineTest
+        $definitions = @(
+            @{ Id = 'un'; Category = 'c'; Name = 'Un'; Script = { New-TKCheck -Id 'un' -Category 'c' -Name 'Un' -Status OK -Finding 'f' } },
+            @{ Id = 'deux'; Category = 'c'; Name = 'Deux'; Script = { New-TKCheck -Id 'deux' -Category 'c' -Name 'Deux' -Status OK -Finding 'f' } },
+            @{ Id = 'trois'; Category = 'c'; Name = 'Trois'; Script = { New-TKCheck -Id 'trois' -Category 'c' -Name 'Trois' -Status OK -Finding 'f' } })
+        $env:TK_ONLY_CHECK = 'un, trois'
+        Invoke-TKDiagnostic -Title 'T' -ModuleId 'L' -Root $racineTest -Checks $definitions -Report None -NoProgress | Should -Be 0
+        $f = @(Get-ChildItem -LiteralPath $environnement.LogDir -Filter 'resultats-L-*.json')[0]
+        @((Read-TKCheckResults -Path $f.FullName).Checks | ForEach-Object { $_.Id }) | Should -Be @('un', 'trois')
+    }
 }
 
 Describe 'Résultats Bash (TSV) : correction et module d''origine' {

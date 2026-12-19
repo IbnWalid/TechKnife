@@ -1,0 +1,21 @@
+# Liens entre corrections et vérifications : fichier généré par tools/New-TKCatalog.ps1, ne pas le modifier à la main.
+# Colonnes séparées par des tabulations : correction, module de diagnostic, vérification, nom de la vérification.
+Clear-TKDnsCache	Get-TKEventDiagnostic	evenements-delais-dns	Délais DNS dépassés
+Clear-TKDnsCache	Test-TKNetworkDiagnostic	reseau-resolution-domaine	Résolution du domaine
+Clear-TKDnsCache	Test-TKNetworkDiagnostic	reseau-resolution-internet	Résolution de noms Internet
+Clear-TKTempFiles	Get-TKServerDiagnostic	serveur-espace	Espace libre des volumes
+Clear-TKTempFiles	Get-TKStorageDiagnostic	stockage-dossiers-volumineux	Dossiers volumineux
+Clear-TKTempFiles	Get-TKStorageDiagnostic	stockage-espace	Espace libre des volumes
+Repair-TKPrintSpooler	Get-TKPrinterDiagnostic	impression-spouleur	Spouleur d'impression
+Repair-TKPrintSpooler	Get-TKPrinterDiagnostic	impression-travaux-bloques	Travaux bloqués
+Repair-TKSystemFiles	Get-TKEventDiagnostic	evenements-ecrans-bleus	Écrans bleus
+Repair-TKSystemFiles	Get-TKEventDiagnostic	evenements-plantages-applications	Plantages d'applications
+Repair-TKWindowsUpdate	Get-TKEventDiagnostic	evenements-mises-a-jour	Échecs de mise à jour
+Repair-TKWindowsUpdate	Get-TKUpdateDiagnostic	maj-dernier-correctif	Dernier correctif installé
+Reset-TKNetworkStack	Test-TKNetworkDiagnostic	reseau-apipa	Adresse automatique (APIPA)
+Restart-TKExplorer	Get-TKEventDiagnostic	evenements-plantages-applications	Plantages d'applications
+Sync-TKTime	Get-TKDomainDiagnostic	domaine-heure	Décalage d'heure
+Update-TKGroupPolicy	Get-TKDomainDiagnostic	domaine-strategies	Stratégies de groupe
+Update-TKGroupPolicy	Get-TKEventDiagnostic	evenements-strategies	Échecs de stratégie de groupe
+tk-cleanup	tk-server-health	linux-disques	Espace libre des systèmes de fichiers locaux
+tk-restart-service	tk-server-health	linux-services-echec	Services systemd en échec

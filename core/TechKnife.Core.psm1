@@ -1644,6 +1644,7 @@ Export-ModuleMember -Function @(
     'Save-TKCheckResults',
     'Read-TKCheckResults',
     'Select-TKCorrectableCheck',
+    'Get-TKRemediationLink',
     'Get-TKExecutiveSummary',
     'Get-TKHostInfo',
     'Format-TKBanner',
