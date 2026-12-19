@@ -9,3 +9,4 @@
 | actions/checkout | https://github.com/actions/checkout | MIT | CI : récupération du dépôt (épinglé par SHA) |
 | actions/upload-artifact | https://github.com/actions/upload-artifact | MIT | CI : publication des résultats Pester (épinglé par SHA) |
 | actionlint | https://github.com/rhysd/actionlint | MIT | Validation locale du workflow CI (appelé, non copié) |
+| Contributor Covenant 2.1 (traduction française officielle) | https://www.contributor-covenant.org/fr/version/2/1/code_of_conduct/ | CC BY 4.0 | `CODE_OF_CONDUCT.md` : texte repris tel quel, avec l'attribution exigée par la licence ; seul le moyen de contact a été complété |

@@ -1,0 +1,59 @@
+name: Proposer une idée de module
+description: Un diagnostic ou une correction qui aiderait les techniciens N1/N2.
+title: "[Module] "
+labels: ["idée de module"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TechKnife est un outil de **maintenance** : diagnostic, explication, correction prudente, rapport.
+        Les idées qui contournent une protection, collectent des identifiants ou laissent une trace
+        durable sur la machine sont refusées (voir CONTRIBUTING.md).
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type de module
+      options:
+        - Diagnostic (lecture seule)
+        - Correction (modifie le système, avec simulation et confirmation)
+        - Inventaire
+    validations:
+      required: true
+  - type: dropdown
+    id: plateforme
+    attributes:
+      label: Plateforme
+      options:
+        - Windows
+        - Linux
+        - Les deux
+    validations:
+      required: true
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Le problème rencontré sur le terrain
+      description: Quelle panne ou quelle question revient souvent ? Comment la traitez-vous aujourd'hui ?
+    validations:
+      required: true
+  - type: textarea
+    id: verifications
+    attributes:
+      label: Ce que le module vérifierait ou ferait
+      description: Pour une correction, dites aussi comment revenir en arrière.
+    validations:
+      required: true
+  - type: dropdown
+    id: niveau
+    attributes:
+      label: Niveau visé
+      options:
+        - N1
+        - N2
+  - type: checkboxes
+    id: droits
+    attributes:
+      label: Prérequis
+      options:
+        - label: Fonctionne sans droits administrateur (au moins en partie)
+        - label: Ne nécessite aucun logiciel tiers à installer
