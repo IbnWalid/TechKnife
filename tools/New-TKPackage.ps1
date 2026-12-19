@@ -114,13 +114,20 @@ function Get-TKPackageFile {
     .SYNOPSIS
         Liste les fichiers versionnés du paquet : { Path (dans le zip) ; Source ; Length }.
     .DESCRIPTION
-        Lève une erreur si un fichier retenu est un lien symbolique (mode git 120000).
+        Dans un dépôt git : les fichiers versionnés (git ls-files). Sinon (copie sans .git, zip
+        téléchargé) : les fichiers du disque, avec la même sélection.
+        Lève une erreur si un fichier retenu est un lien symbolique (incompatible FAT32).
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [string] $Root
     )
+    $avecGit = (Test-Path -LiteralPath (Join-Path $Root '.git')) -and ($null -ne (Get-Command git -ErrorAction SilentlyContinue))
+    if (-not $avecGit) {
+        Get-TKPackageFileFromDisk -Root $Root
+        return
+    }
     $lignes = @(& git -C $Root ls-files -s -z)
     if ($LASTEXITCODE -ne 0) {
         throw "git ls-files a échoué dans $Root : le paquet se construit depuis un dépôt git."
@@ -147,6 +154,35 @@ function Get-TKPackageFile {
     foreach ($c in $tries) {
         $source = [System.IO.Path]::Combine($Root, $c.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
         [pscustomobject]@{ Path = 'TechKnife/' + $c; Source = $source; Length = (Get-Item -LiteralPath $source).Length }
+    }
+}
+
+function Get-TKPackageFileFromDisk {
+    <#
+    .SYNOPSIS
+        Même sélection que Get-TKPackageFile, à partir des fichiers du disque (hors dépôt git).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Root
+    )
+    $base = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+    $retenus = @{}
+    foreach ($f in (Get-ChildItem -LiteralPath $base -Recurse -File -Force)) {
+        $chemin = $f.FullName.Substring($base.Length + 1).Replace('\', '/')
+        if ($chemin -match '(^|/)\.' -or -not (Test-TKPackageSelection -Path $chemin)) {
+            continue
+        }
+        if ($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "Lien symbolique refusé dans le paquet (incompatible FAT32) : $chemin"
+        }
+        $retenus[$chemin] = $f
+    }
+    $tries = @($retenus.Keys)
+    [Array]::Sort($tries, [StringComparer]::Ordinal)
+    foreach ($c in $tries) {
+        [pscustomobject]@{ Path = 'TechKnife/' + $c; Source = $retenus[$c].FullName; Length = $retenus[$c].Length }
     }
 }
 
@@ -228,9 +264,13 @@ function Invoke-TKPackage {
         throw ("Paquet non conforme :`n  - " + ($anomalies -join "`n  - "))
     }
 
-    # Date fixe : celle du dernier commit (zip identique pour un même commit et un même moteur).
-    $epoque = [long] (& git -C $Root log -1 --format=%ct)
-    $date = [System.DateTimeOffset]::FromUnixTimeSeconds($epoque).UtcDateTime
+    # Date fixe : celle du dernier commit (zip identique pour un même commit et un même moteur) ;
+    # hors dépôt git, celle du fichier VERSION.
+    $date = (Get-Item -LiteralPath (Join-Path $Root 'VERSION')).LastWriteTimeUtc
+    if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
+        $epoque = [long] (& git -C $Root log -1 --format=%ct)
+        $date = [System.DateTimeOffset]::FromUnixTimeSeconds($epoque).UtcDateTime
+    }
     if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
         $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
     }

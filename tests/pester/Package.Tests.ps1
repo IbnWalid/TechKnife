@@ -146,6 +146,20 @@ Describe 'Contrôles automatiques du paquet' {
     }
 }
 
+Describe 'Sélection des fichiers hors dépôt git (copie sans .git, zip téléchargé)' {
+    It 'retient les mêmes fichiers depuis le disque, sans fichier caché ni dossier exclu' {
+        $r = Join-Path $TestDrive 'sans-git'
+        foreach ($f in @('Launch.ps1', 'VERSION', 'core/a.psm1', 'core/.cache', 'tests/b.Tests.ps1', 'logs/c.log',
+                'docs/faq.md', 'docs/decisions.md', 'modules/linux/d.sh')) {
+            $chemin = [System.IO.Path]::Combine($r, $f.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $chemin) -Force
+            Set-Content -LiteralPath $chemin -Value 'x'
+        }
+        $noms = @(Get-TKPackageFile -Root $r | ForEach-Object { $_.Path })
+        ($noms -join ',') | Should -Be 'TechKnife/Launch.ps1,TechKnife/VERSION,TechKnife/core/a.psm1,TechKnife/docs/faq.md,TechKnife/modules/linux/d.sh'
+    }
+}
+
 Describe 'Paquet extrait sur une « clé » au nom difficile' {
     BeforeAll {
         $script:Cle = Join-Path $TestDrive 'Clé USB (essai) 2'
