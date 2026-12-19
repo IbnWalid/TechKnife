@@ -123,8 +123,7 @@ function Get-TKPackageFile {
         [Parameter(Mandatory = $true)]
         [string] $Root
     )
-    $avecGit = (Test-Path -LiteralPath (Join-Path $Root '.git')) -and ($null -ne (Get-Command git -ErrorAction SilentlyContinue))
-    if (-not $avecGit) {
+    if (-not (Test-TKGitRepository -Root $Root)) {
         Get-TKPackageFileFromDisk -Root $Root
         return
     }
@@ -155,6 +154,20 @@ function Get-TKPackageFile {
         $source = [System.IO.Path]::Combine($Root, $c.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
         [pscustomobject]@{ Path = 'TechKnife/' + $c; Source = $source; Length = (Get-Item -LiteralPath $source).Length }
     }
+}
+
+function Test-TKGitRepository {
+    <#
+    .SYNOPSIS
+        Vrai si Root est un dépôt git ET si git est installé (sinon : lecture du disque).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Root
+    )
+    return ((Test-Path -LiteralPath (Join-Path $Root '.git')) -and ($null -ne (Get-Command git -ErrorAction SilentlyContinue)))
 }
 
 function Get-TKPackageFileFromDisk {
@@ -265,9 +278,9 @@ function Invoke-TKPackage {
     }
 
     # Date fixe : celle du dernier commit (zip identique pour un même commit et un même moteur) ;
-    # hors dépôt git, celle du fichier VERSION.
+    # hors dépôt git (ou sans git installé), celle du fichier VERSION.
     $date = (Get-Item -LiteralPath (Join-Path $Root 'VERSION')).LastWriteTimeUtc
-    if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
+    if (Test-TKGitRepository -Root $Root) {
         $epoque = [long] (& git -C $Root log -1 --format=%ct)
         $date = [System.DateTimeOffset]::FromUnixTimeSeconds($epoque).UtcDateTime
     }

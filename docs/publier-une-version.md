@@ -48,7 +48,8 @@ Le tag doit être **exactement** `v` suivi du contenu de `VERSION`, sinon le wor
 workflow démarre tout seul : suivez-le dans l'onglet **Actions**, workflow « Publication ».
 
 Si le tag existe déjà, sans brouillon (par exemple après un échec réseau), relancez le workflow à la
-main depuis l'onglet Actions (*Run workflow*), en indiquant le tag.
+main depuis l'onglet Actions : *Run workflow*, puis choisissez **le tag** dans « Use workflow from ».
+Lancé sur une branche, le workflow refuse de publier : le commit vérifié doit être celui du tag.
 
 ## 3. Relire le brouillon
 

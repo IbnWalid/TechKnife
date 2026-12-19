@@ -1,5 +1,7 @@
 # Publication d'une version : préparée ici, jamais déclenchée sans action humaine.
-# Déclencheurs : un tag v* poussé par la personne qui publie, ou un lancement manuel.
+# Déclencheurs : un tag v* poussé par la personne qui publie, ou un lancement manuel sur ce tag
+# (« Use workflow from » → le tag). Tous les jobs travaillent sur ce même commit : celui que la
+# CI vérifie est celui qui est empaqueté et attesté.
 # Résultat : un BROUILLON de version (zip + SHA256SUMS + attestation de provenance),
 # relu puis publié à la main (docs/publier-une-version.md).
 name: Publication
@@ -9,11 +11,6 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag existant à publier (ex. v0.1.0)"
-        required: true
-        type: string
 
 # Aucun droit par défaut : chaque job demande seulement ce dont il a besoin.
 permissions: {}
@@ -33,14 +30,17 @@ jobs:
     permissions:
       contents: read
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
           persist-credentials: false
-      - name: Le tag correspond au fichier VERSION
+      - name: Lancé sur un tag, qui correspond au fichier VERSION
         run: |
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            echo "::error::Publication refusée : lancez le workflow sur un tag v*, pas sur la branche ${TAG}."
+            exit 1
+          fi
           version="$(tr -d '[:space:]' < VERSION)"
           if [[ "$TAG" != "v${version}" ]]; then
             echo "::error::Le tag ${TAG} ne correspond pas à VERSION (${version})."
@@ -70,11 +70,10 @@ jobs:
       id-token: write
       attestations: write
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

@@ -160,6 +160,28 @@ Describe 'Sélection des fichiers hors dépôt git (copie sans .git, zip téléc
     }
 }
 
+Describe 'Construction avec un dossier .git mais sans git installé' {
+    It 'construit le paquet depuis le disque, daté par le fichier VERSION' {
+        $r = Join-Path $TestDrive 'git-absent'
+        foreach ($f in @('Launch.ps1', 'VERSION', 'core/a.psm1', '.git/HEAD')) {
+            $chemin = [System.IO.Path]::Combine($r, $f.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $chemin) -Force
+            Set-Content -LiteralPath $chemin -Value 'x'
+        }
+        Set-Content -LiteralPath (Join-Path $r 'VERSION') -Value '9.8.7'
+        $cheminOrigine = $env:PATH
+        try {
+            $env:PATH = Join-Path $TestDrive 'aucun-outil'
+            $sortie = @(Invoke-TKPackage -Root $r -OutputDirectory (Join-Path $r 'dist'))
+        }
+        finally {
+            $env:PATH = $cheminOrigine
+        }
+        ($sortie -join "`n") | Should -Match 'TechKnife-9\.8\.7\.zip'
+        Test-Path -LiteralPath ([System.IO.Path]::Combine($r, 'dist', 'SHA256SUMS')) | Should -BeTrue
+    }
+}
+
 Describe 'Paquet extrait sur une « clé » au nom difficile' {
     BeforeAll {
         $script:Cle = Join-Path $TestDrive 'Clé USB (essai) 2'
