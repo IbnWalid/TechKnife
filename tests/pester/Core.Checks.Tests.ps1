@@ -292,4 +292,24 @@ Describe 'Lien vers une correction (Remediation)' {
         $r[0].Check.Id | Should -Be 'oui'
         $r[0].Module.Id | Should -Be 'Clear-TKTest'
     }
+
+    It 'Get-TKRemediationLink : vérifications que traite une correction (core/liens-corrections.tsv), commentaires ignorés' {
+        $racineLiens = Join-Path $TestDrive 'liens'
+        $null = New-Item -ItemType Directory -Path (Join-Path $racineLiens 'core') -Force
+        $t = "`t"
+        [System.IO.File]::WriteAllLines((Join-Path (Join-Path $racineLiens 'core') 'liens-corrections.tsv'), [string[]] @(
+                '# commentaire',
+                ('Clear-TKTest', 'Get-TKTest', 'test-un', 'Point un' -join $t),
+                ('Clear-TKTest', 'Get-TKAutre', 'autre-deux', 'Point deux' -join $t),
+                ('Sync-TKTest', 'Get-TKTest', 'test-heure', 'Heure' -join $t),
+                'ligne invalide'))
+        $r = @(Get-TKRemediationLink -Root $racineLiens -Correction 'Clear-TKTest')
+        $r.Count | Should -Be 2
+        $r[0].Module | Should -Be 'Get-TKTest'
+        $r[0].CheckId | Should -Be 'test-un'
+        $r[0].Name | Should -Be 'Point un'
+        $r[1].CheckId | Should -Be 'autre-deux'
+        @(Get-TKRemediationLink -Root $racineLiens -Correction 'Inconnu').Count | Should -Be 0
+        @(Get-TKRemediationLink -Root (Join-Path $TestDrive 'absent') -Correction 'Clear-TKTest').Count | Should -Be 0
+    }
 }

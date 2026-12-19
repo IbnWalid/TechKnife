@@ -15,6 +15,22 @@ Describe 'Catalogue des vérifications' {
         $LASTEXITCODE | Should -Be 0
     }
 
+    It 'liens correction → vérifications (core/liens-corrections.tsv) : générés avec le catalogue, cohérents avec lui' {
+        $fichier = [System.IO.Path]::Combine($script:Racine, 'core', 'liens-corrections.tsv')
+        $lignes = @([System.IO.File]::ReadAllLines($fichier) | Where-Object { $_ -and -not $_.StartsWith('#') })
+        $lignes | Should -Contain ("Clear-TKDnsCache`tTest-TKNetworkDiagnostic`treseau-resolution-internet`tRésolution de noms Internet")
+        $lignes | Should -Contain ("tk-cleanup`ttk-server-health`tlinux-disques`tEspace libre des systèmes de fichiers locaux")
+        # Les deux corrections proposées par les plantages d'applications y figurent.
+        @($lignes | Where-Object { $_ -like "*`tevenements-plantages-applications`t*" } | ForEach-Object { $_.Split("`t")[0] } | Sort-Object) |
+            Should -Be @('Repair-TKSystemFiles', 'Restart-TKExplorer')
+        # Chaque lien correspond à une case « Correction disponible » du catalogue.
+        $catalogue = [System.IO.File]::ReadAllText($script:Catalogue)
+        foreach ($l in $lignes) {
+            $c = $l.Split("`t")
+            $catalogue | Should -Match ('\| `' + [regex]::Escape($c[2]) + '` \|[^\n]*`' + [regex]::Escape($c[0]) + '`')
+        }
+    }
+
     It 'chaque identifiant de vérification est unique' {
         $ids = @([System.IO.File]::ReadAllLines($script:Catalogue) | Where-Object { $_ -match '^\| `([^`]+)`' } | ForEach-Object { $Matches[1] })
         $ids.Count | Should -BeGreaterThan 50

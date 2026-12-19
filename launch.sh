@@ -342,6 +342,55 @@ tk_correct() {
   return 0
 }
 
+# tk_reverify_after <ligne du module> <racine> <simulation 0|1> <code retour> : après une
+# correction lancée seule (hors touche C), propose de refaire les vérifications qu'elle
+# traite (core/liens-corrections.tsv, généré avec le catalogue) et affiche leur état après.
+# Rien en simulation, si la correction n'a pas été appliquée (code 2) ou sans lien.
+tk_reverify_after() {
+  local id nom modifie racine="$2" simulation="$3" code="$4"
+  IFS=$'\t' read -r id nom _ _ _ _ modifie _ <<< "$1"
+  [[ "$modifie" == "true" && "$simulation" != "1" && "$code" != "2" ]] || return 0
+  local liens="${racine}/core/liens-corrections.tsv" correction module verif libelle
+  [[ -f "$liens" ]] || return 0
+  local -a modules=() ids=() noms=()
+  while IFS=$'\t' read -r correction module verif libelle; do
+    [[ "$correction" == "$id" && -n "$verif" ]] || continue
+    tk_module_line "$module" > /dev/null || continue
+    modules+=("$module")
+    ids+=("$verif")
+    noms+=("$libelle")
+  done < "$liens"
+  [[ ${#ids[@]} -gt 0 ]] || return 0
+  local liste
+  liste="$(printf '%s\n' "${noms[@]}" | awk '!vu[$0]++' | paste -sd ',' - | sed 's/,/, /g')"
+  printf '\n'
+  tk_confirm "Revérifier les points que traite « ${nom} » (${liste}) ?" || return 0
+  local m i seules resultats l
+  local -a distincts=()
+  mapfile -t distincts < <(printf '%s\n' "${modules[@]}" | awk '!vu[$0]++')
+  for m in "${distincts[@]}"; do
+    seules=""
+    for i in "${!modules[@]}"; do
+      [[ "${modules[$i]}" == "$m" ]] && seules+="${seules:+,}${ids[$i]}"
+    done
+    tk_run_module "$(tk_module_line "$m")" "$racine" 0 0 "$seules" > /dev/null || true
+    resultats="${TK_LOG_DIR}/resultats-${m}-verification-${TK_SESSION_ID}.tsv"
+    if [[ ! -s "$resultats" ]]; then
+      printf "  La revérification n'a pas donné de résultat : relancez le diagnostic.\n"
+      continue
+    fi
+    while IFS= read -r l; do
+      _tk_champs "$l"
+      for i in "${!ids[@]}"; do
+        [[ "${modules[$i]}" == "$m" && "${ids[$i]}" == "${TK_CHAMPS[0]}" ]] || continue
+        tk_intervention "État après correction : ${noms[$i]}" "${TK_CHAMPS[0]}" Consultation "${TK_CHAMPS[1]} - ${TK_CHAMPS[3]}" "$nom" || true
+        printf '  Après : %s\n' "$(tk_check_line "${TK_CHAMPS[1]}" "${TK_CHAMPS[3]}")"
+      done
+    done < "$resultats"
+  done
+  return 0
+}
+
 # tk_results_menu <fichier .tsv> <interactif 0|1> [racine] [simulation 0|1] : récapitulatif
 # sur une ligne, puis D (détail), R (ouvrir le rapport), C (corriger) ou Entrée (retour).
 # C n'est affiché que si un point non OK a un module de correction sur cette machine.
@@ -489,7 +538,9 @@ tk_menu() {
         # 10# : base 10 imposée (« 010 » ne doit pas être lu en octal).
         if [[ "$choix" =~ ^[0-9]{1,6}$ ]] && ((10#$choix >= 1 && 10#$choix <= ${#TK_MODULES[@]})); then
           index=$((10#$choix - 1))
-          tk_run_module "${TK_MODULES[$index]}" "$racine" "$simulation" || true
+          local code_module=0
+          tk_run_module "${TK_MODULES[$index]}" "$racine" "$simulation" || code_module=$?
+          tk_reverify_after "${TK_MODULES[$index]}" "$racine" "$simulation" "$code_module"
           local id_module resultats
           IFS=$'\t' read -r id_module _ <<< "${TK_MODULES[$index]}"
           resultats="${TK_LOG_DIR}/resultats-${id_module}-${TK_SESSION_ID}.tsv"
@@ -553,6 +604,7 @@ main() {
       if [[ "$id" == "$module" || "$nom" == "$module" ]]; then
         local code=0 resultats="${TK_LOG_DIR}/resultats-${id}-${TK_SESSION_ID}.tsv"
         tk_run_module "$ligne" "$racine" "$simulation" || code=$?
+        tk_reverify_after "$ligne" "$racine" "$simulation" "$code"
         [[ -s "$resultats" ]] && tk_results_menu "$resultats" 0
         return "$code"
       fi

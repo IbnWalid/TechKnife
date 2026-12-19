@@ -86,7 +86,8 @@ function Invoke-TKNetshReset {
         Lance une réinitialisation netsh et interprète le résultat.
     .DESCRIPTION
         « netsh int ip reset » renvoie souvent 1 parce qu'une clé protégée du Registre lui est
-        refusée, alors que le reste a réussi (lignes « OK ! ») : compté comme réussi, et signalé.
+        refusée, alors que le reste a réussi (lignes « OK ! ») : réussite partielle (propriété
+        Partiel, avec la dernière ligne d'erreur de netsh), la suite de la correction continue.
     #>
     [CmdletBinding()]
     param(
@@ -98,7 +99,11 @@ function Invoke-TKNetshReset {
         return [pscustomobject]@{ Resume = 'réinitialisé, effectif après le redémarrage' }
     }
     if (@($r.Lines | Where-Object { $_ -match '\bOK\s*!' }).Count -gt 0) {
-        return [pscustomobject]@{ Resume = 'réinitialisé en partie (un élément protégé par Windows a été laissé, sans gravité), effectif après le redémarrage' }
+        $refus = @($r.Lines | Where-Object { $_ -and $_ -notmatch '\bOK\s*!' }) | Select-Object -Last 1
+        return [pscustomobject]@{
+            Resume  = 'réinitialisé en partie, effectif après le redémarrage'
+            Partiel = "un élément protégé par Windows a été laissé, en général sans gravité (netsh : $refus)"
+        }
     }
     throw "netsh a renvoyé le code $($r.ExitCode) : $(@($r.Lines)[-1])"
 }

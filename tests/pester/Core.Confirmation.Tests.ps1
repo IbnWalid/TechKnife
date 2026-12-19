@@ -142,8 +142,36 @@ Describe 'Invoke-TKAction' {
         $resultat.Error | Should -Be 'Accès refusé'
     }
 
-    It 'renvoie un objet Description, Executed, Success, Error, Summary' {
+    It 'renvoie un objet Description, Executed, Success, Status, Error, Summary, Detail' {
         $resultat = Invoke-TKAction -Description 'd' -ScriptBlock { } -DryRun
-        @($resultat.PSObject.Properties.Name) | Should -Be @('Description', 'Executed', 'Success', 'Error', 'Summary')
+        @($resultat.PSObject.Properties.Name) | Should -Be @('Description', 'Executed', 'Success', 'Status', 'Error', 'Summary', 'Detail')
+    }
+
+    It 'statut : Simulé, Annulé, Réussi, Échec' {
+        (Invoke-TKAction -Description 'd' -ScriptBlock { } -DryRun).Status | Should -Be 'Simulé'
+        Mock -ModuleName TechKnife.Core Read-TKHost { 'n' }
+        (Invoke-TKAction -Description 'd' -ScriptBlock { }).Status | Should -Be 'Annulé'
+        (Invoke-TKAction -Description 'd' -ScriptBlock { } -Force).Status | Should -Be 'Réussi'
+        (Invoke-TKAction -Description 'd' -ScriptBlock { throw 'panne' } -Force).Status | Should -Be 'Échec'
+    }
+
+    It 'réussite partielle : statut Partiel avec le détail, la suite reste possible, journal et résumé client le disent' {
+        $resultat = Invoke-TKAction -Description 'Réinitialiser IP' -Cible 'Pile IP' -Force -ScriptBlock {
+            [pscustomobject]@{ Resume = 'réinitialisé en partie'; Partiel = 'une clé protégée du Registre a été refusée' }
+        }
+        $resultat.Executed | Should -BeTrue
+        $resultat.Success | Should -BeTrue
+        $resultat.Status | Should -Be 'Partiel'
+        $resultat.Summary | Should -Be 'réinitialisé en partie'
+        $resultat.Detail | Should -Be 'une clé protégée du Registre a été refusée'
+        $entree = @(Get-EntreesIntervention $script:Env)[-1]
+        $entree.type | Should -Be 'Modification'
+        $entree.resultat | Should -Be 'Réussite partielle : réinitialisé en partie - non fait : une clé protégée du Registre a été refusée'
+        foreach ($format in 'Txt', 'Html') {
+            $fichier = Export-TKIntervention -SessionId $script:Env.SessionId -Format $format
+            $texte = [System.Net.WebUtility]::HtmlDecode([System.IO.File]::ReadAllText($fichier.FullName))
+            $texte | Should -Match 'Réussite partielle.*non fait : une clé protégée'
+            $texte | Should -Match 'Attention : 1 action\(s\) n''ont réussi qu''en partie'
+        }
     }
 }

@@ -161,6 +161,14 @@ setup() {
   [ "$(wc -l < "$(tk_check_file)")" -eq 1 ]
 }
 
+@test "TK_ONLY_CHECK : liste séparée par des virgules" {
+  TK_ONLY_CHECK="a,c"
+  tk_check "a" "OK" "Constat A" "" "" > /dev/null
+  tk_check "b" "OK" "Constat B" "" "" > /dev/null
+  tk_check "c" "OK" "Constat C" "" "" > /dev/null
+  [ "$(cut -f1 "$(tk_check_file)" | paste -sd, -)" = "a,c" ]
+}
+
 @test "tk_size : tailles lisibles en français" {
   [ "$(tk_size 4509715661)" = "4,2 Go" ]
   [ "$(tk_size 5242880)" = "5 Mo" ]

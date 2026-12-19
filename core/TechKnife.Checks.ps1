@@ -547,6 +547,44 @@ function Select-TKCorrectableCheck {
     }
 }
 
+function Get-TKRemediationLink {
+    <#
+    .SYNOPSIS
+        Vérifications que traite une correction, d'après core/liens-corrections.tsv.
+    .DESCRIPTION
+        Le fichier est généré par tools/New-TKCatalog.ps1 à partir des champs Remediation des
+        diagnostics (un test vérifie qu'il est à jour). Le launcher le lit pour proposer la
+        revérification après une correction lancée seule : aucune ligne de code des
+        diagnostics n'est chargée pour cela. Lignes « correction, module, vérification, nom »
+        séparées par des tabulations ; lignes « # » et lignes incomplètes ignorées.
+    .OUTPUTS
+        Objets Correction, Module, CheckId, Name. Rien si le fichier est absent.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Root,
+
+        [Parameter(Mandatory = $true)]
+        [string] $Correction
+    )
+    $fichier = [System.IO.Path]::Combine($Root, 'core', 'liens-corrections.tsv')
+    if (-not (Test-Path -LiteralPath $fichier -PathType Leaf)) {
+        return
+    }
+    foreach ($ligne in [System.IO.File]::ReadAllLines($fichier)) {
+        if (-not $ligne -or $ligne.StartsWith('#')) {
+            continue
+        }
+        $champs = $ligne.Split("`t")
+        if ($champs.Count -lt 4 -or $champs[0] -ne $Correction) {
+            continue
+        }
+        [pscustomobject]@{ Correction = $champs[0]; Module = $champs[1]; CheckId = $champs[2]; Name = $champs[3] }
+    }
+}
+
 function Get-TKExecutiveSummary {
     <#
     .SYNOPSIS

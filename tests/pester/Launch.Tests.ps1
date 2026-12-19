@@ -399,6 +399,87 @@ Describe 'C Corriger : diagnostic, correction, revérification' {
     }
 }
 
+Describe 'Correction lancée seule : revérification des points qu''elle traite' {
+    BeforeAll {
+        . $script:Launch
+        $script:RacineS = Join-Path $TestDrive 'Racine seule'
+        Initialize-RacineTest -Chemin $script:RacineS
+        $script:EnvS = Initialize-TKEnvironment -Root $script:RacineS
+        $null = New-Item -ItemType Directory -Path (Join-Path $script:RacineS 'core') -Force
+        $t = "`t"
+        [System.IO.File]::WriteAllLines((Join-Path (Join-Path $script:RacineS 'core') 'liens-corrections.tsv'), [string[]] @(
+                ('Clear-TKTest', 'Get-TKTest', 'test-un', 'Point un' -join $t),
+                ('Clear-TKTest', 'Get-TKTest', 'test-deux', 'Point deux' -join $t),
+                ('Clear-TKTest', 'Get-TKAbsent', 'absent-un', 'Module absent ici' -join $t)))
+        $script:DiagS = [pscustomobject]@{ Id = 'Get-TKTest'; Name = 'Diagnostic test'; Category = 'Diagnostic'; Level = 'N1'; RequiresAdmin = $false; ModifiesSystem = $false }
+        $script:CorrS = [pscustomobject]@{ Id = 'Clear-TKTest'; Name = 'Correction test'; Category = 'Correction'; Level = 'N1'; RequiresAdmin = $false; ModifiesSystem = $true }
+        $script:ModsS = @($script:DiagS, $script:CorrS)
+        $script:JournalS = Join-Path $script:EnvS.LogDir ('intervention-' + $script:EnvS.SessionId + '.jsonl')
+    }
+
+    BeforeEach {
+        Mock Write-TKMenuLine { $script:Lignes.Add($Text) }
+        Mock -ModuleName TechKnife.Core Write-TKConsole { }
+        Mock Confirm-TKAction { $true }
+        $script:Lignes = New-Object -TypeName System.Collections.Generic.List[string]
+        $script:Appels = New-Object -TypeName System.Collections.Generic.List[string]
+        Mock Invoke-TKModule { $script:Appels.Add($Info.Id + ':' + $OnlyCheck); return 0 }
+        Mock Get-TKModuleResults {
+            [pscustomobject]@{ ModuleId = $ModuleId; Title = 'x'; Reports = @(); Checks = @(
+                    (New-TKCheck -Id 'test-un' -Category 'c' -Name 'Point un' -Status OK -Finding 'Réglé.'),
+                    (New-TKCheck -Id 'test-deux' -Category 'c' -Name 'Point deux' -Status Attention -Finding 'Encore à surveiller.')) }
+        }
+    }
+
+    It 'propose de refaire les vérifications liées, sur les seuls diagnostics présents, et journalise l''état après' {
+        if (Test-Path -LiteralPath $script:JournalS) { Remove-Item -LiteralPath $script:JournalS }
+        Invoke-TKReverification -Correction $script:CorrS -Modules $script:ModsS -Environnement $script:EnvS -Root $script:RacineS
+        Should -Invoke Confirm-TKAction -Times 1 -Exactly -ParameterFilter { $Message -match 'Point un' -and $Message -match 'Point deux' }
+        ($script:Appels -join ' ') | Should -Be 'Get-TKTest:test-un,test-deux'
+        Should -Invoke Get-TKModuleResults -ParameterFilter { $ModuleId -eq 'Get-TKTest-verification' }
+        ($script:Lignes -join "`n") | Should -Match 'Après : .*Réglé\.'
+        ($script:Lignes -join "`n") | Should -Match 'Après : .*Encore à surveiller\.'
+        $entrees = @([System.IO.File]::ReadAllLines($script:JournalS) | ForEach-Object { $_ | ConvertFrom-Json })
+        @($entrees | Where-Object { $_.action -eq 'État après correction : Point un' -and $_.type -eq 'Consultation' }).Count | Should -Be 1
+        @($entrees | Where-Object { $_.action -eq 'État après correction : Point deux' }).Count | Should -Be 1
+    }
+
+    It 'revérification refusée : aucun diagnostic relancé' {
+        Mock Confirm-TKAction { $false }
+        Invoke-TKReverification -Correction $script:CorrS -Modules $script:ModsS -Environnement $script:EnvS -Root $script:RacineS
+        $script:Appels.Count | Should -Be 0
+    }
+
+    It 'correction sans vérification liée sur cette machine : rien n''est proposé' {
+        $autre = $script:CorrS.PSObject.Copy()
+        $autre.Id = 'Repair-TKSansLien'
+        Invoke-TKReverification -Correction $autre -Modules $script:ModsS -Environnement $script:EnvS -Root $script:RacineS
+        Should -Invoke Confirm-TKAction -Times 0 -Exactly
+    }
+
+    It '-Module : proposée après une correction appliquée (code <Code>), jamais en simulation ni pour un diagnostic' -ForEach @(@{ Code = 0 }, @{ Code = 1 }) {
+        Mock Invoke-TKReverification { }
+        Mock Get-TKModules { $script:ModsS }
+        Mock Show-TKModuleOutcome { }
+        $script:CodeModule = $Code
+        Mock Invoke-TKModule { $script:CodeModule }
+        Invoke-TKLauncher -Module 'Clear-TKTest' -Root $script:RacineS | Should -Be $Code
+        Should -Invoke Invoke-TKReverification -Times 1 -Exactly
+        Invoke-TKLauncher -Module 'Clear-TKTest' -Root $script:RacineS -DryRun | Out-Null
+        Invoke-TKLauncher -Module 'Get-TKTest' -Root $script:RacineS | Out-Null
+        Should -Invoke Invoke-TKReverification -Times 1 -Exactly
+    }
+
+    It '-Module : correction non appliquée (code 2) : pas de revérification' {
+        Mock Invoke-TKReverification { }
+        Mock Get-TKModules { $script:ModsS }
+        Mock Show-TKModuleOutcome { }
+        Mock Invoke-TKModule { 2 }
+        Invoke-TKLauncher -Module 'Clear-TKTest' -Root $script:RacineS | Should -Be 2
+        Should -Invoke Invoke-TKReverification -Times 0 -Exactly
+    }
+}
+
 Describe 'Revérification réelle d''un module factice' {
     It 'Invoke-TKModule -OnlyCheck : un seul point, résultats du diagnostic d''origine conservés' {
         . $script:Launch

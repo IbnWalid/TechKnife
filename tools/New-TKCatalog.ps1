@@ -7,7 +7,9 @@
     des vérifications (Id, Category, Name, Admin, Remediation).
     Modules Bash : lignes « # .CHECK id | catégorie | ce qui est vérifié | droits | correction »
     (correction facultative) de l'en-tête (un test vérifie qu'elles correspondent aux appels tk_check du module).
-    Avec -Check : ne modifie rien, compare au fichier existant et renvoie 1 s'il est périmé.
+    Écrit aussi core/liens-corrections.tsv (correction, module, vérification, nom) : le
+    launcher le lit pour proposer la revérification après une correction lancée seule.
+    Avec -Check : ne modifie rien, compare aux fichiers existants et renvoie 1 s'ils sont périmés.
 .PARAMETER Check
     Vérifie seulement que le catalogue est à jour (utilisé par les tests et la CI).
 .EXAMPLE
@@ -22,6 +24,7 @@ $ErrorActionPreference = 'Stop'
 $racine = Split-Path -Parent $PSScriptRoot
 Import-Module -Name (Join-Path (Join-Path $racine 'core') 'TechKnife.Core.psm1') -Force
 $cible = Join-Path (Join-Path $racine 'docs') 'catalogue-des-verifications.md'
+$cibleLiens = Join-Path (Join-Path $racine 'core') 'liens-corrections.tsv'
 
 function Get-TKCatalogPowerShell {
     <# .SYNOPSIS Vérifications déclarées par un module PowerShell (sans l'exécuter). #>
@@ -148,17 +151,41 @@ foreach ($m in $modules) {
 }
 $texte = ($l -join "`n") + "`n"
 
-if ($Check) {
-    $actuel = ''
-    if (Test-Path -LiteralPath $cible) {
-        $actuel = [System.IO.File]::ReadAllText($cible) -replace "`r`n", "`n"
+# Liens correction → vérifications, triés pour un fichier stable.
+$liens = New-Object -TypeName System.Collections.Generic.List[string]
+$liens.Add('# Liens entre corrections et vérifications : fichier généré par tools/New-TKCatalog.ps1, ne pas le modifier à la main.')
+$liens.Add('# Colonnes séparées par des tabulations : correction, module de diagnostic, vérification, nom de la vérification.')
+$lignesLiens = foreach ($m in $modules) {
+    foreach ($c in $m.Checks) {
+        foreach ($r in $c.Remediation) {
+            ($r, $m.Info.Id, $c.Id, $c.Name) -join "`t"
+        }
     }
-    if ($actuel -ne $texte) {
+}
+# Tri ordinal : même ordre quelle que soit la culture (Windows 5.1, PowerShell 7, Linux).
+$tries = [string[]] @($lignesLiens)
+[System.Array]::Sort($tries, [System.StringComparer]::Ordinal)
+$tries | ForEach-Object { $liens.Add($_) }
+$texteLiens = ($liens -join "`n") + "`n"
+
+if ($Check) {
+    $perime = $false
+    foreach ($paire in @(@($cible, $texte), @($cibleLiens, $texteLiens))) {
+        $actuel = ''
+        if (Test-Path -LiteralPath $paire[0]) {
+            $actuel = [System.IO.File]::ReadAllText($paire[0]) -replace "`r`n", "`n"
+        }
+        if ($actuel -ne $paire[1]) {
+            $perime = $true
+        }
+    }
+    if ($perime) {
         Write-Output 'Catalogue périmé : lancez « pwsh -NoProfile -File tools/New-TKCatalog.ps1 ».'
         exit 1
     }
     Write-Output "Catalogue à jour : $total vérifications."
     exit 0
 }
+[System.IO.File]::WriteAllText($cibleLiens, $texteLiens, (New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false))
 [System.IO.File]::WriteAllText($cible, $texte, (New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false))
 Write-Output "Catalogue écrit : $cible ($total vérifications)."

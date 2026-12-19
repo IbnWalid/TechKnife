@@ -321,7 +321,8 @@ function Invoke-TKDiagnostic {
         2. Exécute les vérifications (Invoke-TKChecks : chacune isolée, journalisée).
         3. Les affiche (pendant un bilan rapide, TK_QUICKSCAN=1 : le récapitulatif seul).
         4. Produit le rapport (sauf -Report None) et enregistre les résultats pour le launcher.
-        Revérification après une correction : TK_ONLY_CHECK=<Id> n'exécute que cette vérification.
+        Revérification après une correction : TK_ONLY_CHECK=<Id> n'exécute que cette vérification
+        (ou ces vérifications : identifiants séparés par des virgules).
     .OUTPUTS
         Code retour du module : 0 (les problèmes trouvés sont des résultats, pas des erreurs),
         1 si le diagnostic n'a pas pu se dérouler.
@@ -359,7 +360,8 @@ function Invoke-TKDiagnostic {
         }
         $bilan = $env:TK_QUICKSCAN -eq '1'
         if ($env:TK_ONLY_CHECK) {
-            $Checks = @($Checks | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Id -eq $env:TK_ONLY_CHECK })
+            $seules = @($env:TK_ONLY_CHECK.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            $Checks = @($Checks | Where-Object { $_ -is [System.Collections.IDictionary] -and $seules -contains $_.Id })
             if ($Checks.Count -eq 0) {
                 throw "vérification inconnue : $($env:TK_ONLY_CHECK)"
             }

@@ -497,6 +497,59 @@ function Invoke-TKCorrection {
         })
 }
 
+function Invoke-TKReverification {
+    <#
+    .SYNOPSIS
+        Après une correction lancée seule (hors touche C) : propose de refaire les
+        vérifications qu'elle traite, et affiche leur état après correction.
+    .DESCRIPTION
+        Les vérifications liées viennent de core/liens-corrections.tsv (Get-TKRemediationLink),
+        limitées aux diagnostics présents sur cette machine. Chaque diagnostic est relancé une
+        fois, avec la liste de ses vérifications dans TK_ONLY_CHECK. L'état après correction
+        de chaque point est inscrit au journal d'intervention.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $Correction,
+
+        [Parameter(Mandatory = $true)]
+        [object[]] $Modules,
+
+        [Parameter(Mandatory = $true)]
+        $Environnement,
+
+        [Parameter(Mandatory = $true)]
+        [string] $Root
+    )
+
+    $liens = @(Get-TKRemediationLink -Root $Root -Correction ([string] $Correction.Id) |
+            Where-Object { $module = $_.Module; @($Modules | Where-Object { $_.Id -eq $module }).Count -gt 0 })
+    if ($liens.Count -eq 0) {
+        return
+    }
+    $noms = ($liens | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', '
+    Write-TKMenuLine -Text ''
+    if (-not (Confirm-TKAction -Message "Revérifier les points que traite « $($Correction.Name) » ($noms) ?")) {
+        return
+    }
+    foreach ($groupe in @($liens | Group-Object -Property Module)) {
+        $diagnostic = @($Modules | Where-Object { $_.Id -eq $groupe.Name })[0]
+        $ids = @($groupe.Group | ForEach-Object { $_.CheckId })
+        $null = Invoke-TKModule -Info $diagnostic -Environnement $Environnement -Root $Root -OnlyCheck ($ids -join ',')
+        $resultats = Get-TKModuleResults -ModuleId ([string] $diagnostic.Id + '-verification') -SessionId $Environnement.SessionId -LogDir $Environnement.LogDir
+        if (-not $resultats) {
+            Write-TKMenuLine -Text "  « $($diagnostic.Name) » n'a pas donné de résultat : relancez le diagnostic." -Color Yellow
+            continue
+        }
+        foreach ($point in @($resultats.Checks | Where-Object { $ids -contains $_.Id })) {
+            Write-TKIntervention -Action ('État après correction : ' + $point.Name) -Cible $point.Id -Type Consultation `
+                -Resultat ($point.Status + ' - ' + $point.Finding) -Module $Correction.Name
+            Write-TKMenuLine -Text ('  Après : ' + (Format-TKCheckLine -Check $point)) -Color Cyan
+        }
+    }
+}
+
 function Show-TKModuleOutcome {
     <#
     .SYNOPSIS
@@ -626,7 +679,10 @@ function Invoke-TKMenu {
         elseif ($choix -match '^[0-9]{1,6}$') {
             $index = [int] $choix - 1
             if ($index -ge 0 -and $index -lt $Modules.Count) {
-                $null = Invoke-TKModule -Info $Modules[$index] -Environnement $Environnement -Root $Root -DryRun:$simulation
+                $code = Invoke-TKModule -Info $Modules[$index] -Environnement $Environnement -Root $Root -DryRun:$simulation
+                if ($Modules[$index].ModifiesSystem -and -not $simulation -and $code -ne 2) {
+                    Invoke-TKReverification -Correction $Modules[$index] -Modules $Modules -Environnement $Environnement -Root $Root
+                }
                 $resultats = Get-TKModuleResults -ModuleId $Modules[$index].Id -SessionId $Environnement.SessionId -LogDir $Environnement.LogDir
                 if ($resultats) {
                     Show-TKResultsMenu -Results $resultats -Interactive -Modules $Modules -Environnement $Environnement -Root $Root -DryRun:$simulation
@@ -725,6 +781,10 @@ function Invoke-TKLauncher {
             return 1
         }
         $code = Invoke-TKModule -Info $cible[0] -Environnement $environnement -Root $Root -DryRun:$DryRun
+        # Correction appliquée (même en partie ou avec une erreur) : revérification proposée.
+        if ($cible[0].ModifiesSystem -and -not $DryRun -and $code -ne 2) {
+            Invoke-TKReverification -Correction $cible[0] -Modules $modules -Environnement $environnement -Root $Root
+        }
         Show-TKModuleOutcome -Info $cible[0] -Environnement $environnement
         return $code
     }

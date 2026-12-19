@@ -119,6 +119,19 @@ Describe 'Invoke-TKRemediation : contrat des corrections' {
         ($script:Trace -join ' ') | Should -Be 'un relancer'
     }
 
+    It 'étape réussie en partie : la suite s''exécute, code 0, réussite partielle annoncée et rapport « À surveiller »' {
+        $script:Plan.Steps = @(
+            @{ Description = 'Un'; Script = { [pscustomobject]@{ Resume = 'fait en partie'; Partiel = 'un élément refusé' } } },
+            @{ Description = 'Deux'; Script = { $script:Trace.Add('deux') } })
+        Invoke-TKRemediation -Plan $script:Plan -Root $script:RacineTK -Report Txt -Force | Should -Be 0
+        ($script:Trace -join ' ') | Should -Be 'deux'
+        ($script:Textes -join "`n") | Should -Match 'réussite partielle'
+        $rapport = @(Get-ChildItem -LiteralPath (Join-Path $script:RacineTK 'reports') -Filter '*.txt')[0]
+        $texte = [System.IO.File]::ReadAllText($rapport.FullName)
+        $texte | Should -Match 'Réussite partielle : fait en partie - non fait : un élément refusé'
+        $texte | Should -Match 'appliquée en partie'
+    }
+
     It 'étape en échec avec OnError Continue : la suite s''exécute, code 1' {
         $script:Plan.Steps = @(
             @{ Description = 'Un'; OnError = 'Continue'; Script = { throw 'panne' } },
