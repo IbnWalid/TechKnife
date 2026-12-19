@@ -141,11 +141,15 @@ if ($MyInvocation.InvocationName -ne '.') {
     if (-not $Root) {
         $Root = Split-Path -Parent $PSScriptRoot
     }
-    $fichiers = @(& git -C $Root ls-files -- '*.md')
-    if ($LASTEXITCODE -ne 0 -or $fichiers.Count -eq 0) {
+    $fichiers = @()
+    # git seulement dans un dépôt et s'il est installé (test-windows.sh copie le dépôt sans .git).
+    if ((Test-Path -LiteralPath (Join-Path $Root '.git')) -and ($null -ne (Get-Command git -ErrorAction SilentlyContinue))) {
+        $fichiers = @(& git -C $Root ls-files -- '*.md')
+    }
+    if ($fichiers.Count -eq 0) {
         # Hors dépôt git : les fichiers .md du disque, sans les dossiers cachés.
         $base = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
-        $fichiers = @(Get-ChildItem -LiteralPath $base -Recurse -File -Filter '*.md' |
+        $fichiers = @(Get-ChildItem -LiteralPath $base -Recurse -File -Force -Filter '*.md' |
                 ForEach-Object { $_.FullName.Substring($base.Length + 1).Replace('\', '/') } |
                 Where-Object { $_ -notmatch '(^|/)\.(?!github/)' })
     }

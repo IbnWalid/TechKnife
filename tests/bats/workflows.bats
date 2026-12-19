@@ -68,5 +68,6 @@ setup() {
   [ "$status" -ne 0 ]
   grep -q 'GITHUB_REF_TYPE' "$RELEASE"
   run awk '/^  paquet:$/,/^  publier:$/' "$RELEASE"
+  # shellcheck disable=SC2016 # texte littéral cherché dans le workflow, rien à développer ici
   [[ "$output" == *'"$GITHUB_REF_TYPE" != "tag"'* ]]
 }
