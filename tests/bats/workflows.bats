@@ -61,3 +61,13 @@ setup() {
   n_persist="$(grep -c 'persist-credentials: false' "$CI" "$RELEASE" | awk -F: '{s += $2} END {print s}')"
   [ "$n_checkout" -eq "$n_persist" ]
 }
+
+@test "publication : vérifie et publie le même commit (le ref lancé, qui doit être un tag)" {
+  # Aucun tag saisi à la main : la CI appelée et le paquet utilisent le même ref.
+  run grep -E 'inputs\.tag|ref: \$\{\{' "$RELEASE"
+  [ "$status" -ne 0 ]
+  grep -q 'GITHUB_REF_TYPE' "$RELEASE"
+  run awk '/^  paquet:$/,/^  publier:$/' "$RELEASE"
+  # shellcheck disable=SC2016 # texte littéral cherché dans le workflow, rien à développer ici
+  [[ "$output" == *'"$GITHUB_REF_TYPE" != "tag"'* ]]
+}

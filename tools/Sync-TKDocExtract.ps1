@@ -8,6 +8,10 @@
     c'est-à-dire les lignes comprises entre « # region extrait entete » et « # endregion extrait ».
     Ainsi, le code montré dans le guide est toujours celui qui est testé.
     Avec -Check : ne modifie rien et renvoie 1 si un extrait est périmé ou introuvable.
+    La source d'un extrait doit être un fichier du dépôt : un chemin absolu ou qui sort du
+    dépôt (..) est refusé, pour qu'un marqueur ne puisse pas recopier un fichier privé.
+.PARAMETER Root
+    Racine du dépôt. Par défaut : le dossier parent de tools/.
 .PARAMETER Check
     Vérifie seulement que les extraits sont à jour (utilisé par les tests et la CI).
 .EXAMPLE
@@ -15,11 +19,17 @@
 #>
 [CmdletBinding()]
 param(
+    [string] $Root,
+
     [switch] $Check
 )
 
 $ErrorActionPreference = 'Stop'
-$racine = Split-Path -Parent $PSScriptRoot
+$racine = $Root
+if (-not $racine) {
+    $racine = Split-Path -Parent $PSScriptRoot
+}
+$racine = [System.IO.Path]::GetFullPath($racine).TrimEnd('\', '/')
 
 function Get-TKDocRegion {
     <# .SYNOPSIS Lignes d'une région « # region extrait <nom> » d'un fichier du dépôt. #>
@@ -76,7 +86,16 @@ foreach ($doc in $documents) {
         while ($i -lt $lignes.Count -and $lignes[$i] -ne '```') {
             $i++
         }
-        $chemin = [System.IO.Path]::Combine($racine, $source)
+        $chemin = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($racine, $source))
+        $dansDepot = $chemin.StartsWith($racine + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)
+        if ([System.IO.Path]::IsPathRooted($source) -or -not $dansDepot) {
+            $problemes.Add("$($doc.Name) : source hors du dépôt refusée : $source")
+            if ($i -lt $lignes.Count) {
+                $sortie.Add($lignes[$i])
+                $i++
+            }
+            continue
+        }
         try {
             foreach ($l in (Get-TKDocRegion -Path $chemin -Name $region)) {
                 $sortie.Add($l)

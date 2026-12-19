@@ -23,6 +23,9 @@ Première version publique.
 - Paquet pour clé USB : `tools/New-TKPackage.ps1` produit `dist/TechKnife-<version>.zip` et `SHA256SUMS`,
   avec contrôles de taille, de noms FAT32 et de longueur des chemins.
 - Version lue dans le fichier `VERSION` (source unique).
+- Vérification des liens internes de la documentation, ancres comprises (`tools/Test-TKDocLinks.ps1`, testée).
+- README réorganisé : en 30 secondes, ce que fait l'outil, pour qui, comment le lancer, pourquoi c'est sûr ;
+  badges, index de la documentation. Feuille de route : v0.2 « Intégrations GLPI et Wazuh ».
 - Publication préparée : workflow `release.yml` (brouillon de version, attestation de provenance),
   scan des secrets par gitleaks sur tout l'historique, en CI et dans `tools/check.sh`.
 - Lien diagnostic → correction → vérification (DEC-019) : `New-TKCheck -Remediation`, 7e argument de
