@@ -29,3 +29,6 @@ desktop.ini
 .env
 *.local.ps1
 *.local.json
+
+# Paquets construits par tools/New-TKPackage.ps1
+dist/

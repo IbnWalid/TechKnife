@@ -1,7 +1,33 @@
 ﻿# TechKnife.Core : fonctions communes du socle TechKnife.
 # Compatible Windows PowerShell 5.1 et PowerShell 7.x (Windows et Linux).
 
-$script:TKVersion = '0.1.0'
+function Read-TKVersionFile {
+    <#
+    .SYNOPSIS
+        Lit la version dans le fichier VERSION de la racine (source unique de la version).
+    .DESCRIPTION
+        Renvoie « inconnue » si le fichier manque ou ne contient pas une version
+        MAJEUR.MINEUR.CORRECTIF : TechKnife fonctionne quand même.
+    .PARAMETER Root
+        Racine de TechKnife (dossier qui contient VERSION).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Root
+    )
+    $fichier = Join-Path $Root 'VERSION'
+    if (Test-Path -LiteralPath $fichier -PathType Leaf) {
+        $texte = ([System.IO.File]::ReadAllText($fichier)).Trim()
+        if ($texte -match '^\d+\.\d+\.\d+$') {
+            return $texte
+        }
+    }
+    return 'inconnue'
+}
+
+$script:TKVersion = Read-TKVersionFile -Root (Split-Path -Parent $PSScriptRoot)
 # Environnement de la session courante, renseigné par Initialize-TKEnvironment.
 $script:TKEnvironnement = $null
 # Encodage des journaux : UTF-8 sans BOM (lisible par les outils de collecte).

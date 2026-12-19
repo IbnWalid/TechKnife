@@ -4,7 +4,20 @@
 # d'intervention (JSON Lines, sans jq), confirmation, simulation, en-tête .TOOLKIT.
 # Bash 4+ (Debian/Ubuntu). Aucune commande n'est évaluée (pas d'eval).
 
-TK_VERSION="0.1.0"
+# Lit la version dans <racine>/VERSION (source unique) ; « inconnue » si absente ou invalide.
+tk_read_version() {
+  local fichier="$1/VERSION" texte=""
+  if [[ -f "$fichier" ]]; then
+    texte="$(tr -d '[:space:]' < "$fichier")"
+  fi
+  if [[ "$texte" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf '%s\n' "$texte"
+  else
+    printf 'inconnue\n'
+  fi
+}
+
+TK_VERSION="$(tk_read_version "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)")"
 TK_SESSION_REGEX='^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$'
 TK_ROOT_DIR="${TK_ROOT_DIR:-}"
 TK_LOG_DIR="${TK_LOG_DIR:-}"

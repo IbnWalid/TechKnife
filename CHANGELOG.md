@@ -4,7 +4,27 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [0.1.0] - 2026-12-19
+
+Première version publique.
+
 ### Ajouté
+- Réussite partielle d'une action (statut `Partiel`, `TK_RUN_PARTIEL`) : le journal et le résumé client
+  indiquent ce qui n'a pas été fait ; la revérification reste proposée (DEC-022).
+- Une correction lancée seule propose de revérifier les points qu'elle traite (`core/liens-corrections.tsv`,
+  généré avec le catalogue).
+- Documentation open source : `docs/creer-un-module.md` (deux tutoriels testés, extraits synchronisés par
+  `tools/Sync-TKDocExtract.ps1`), `docs/architecture.md`, `docs/usage-responsable.md`, FAQ complétée,
+  `docs/developpement.md`, `docs/installation-cle-usb.md`, `docs/publier-une-version.md`,
+  `docs/checklist-publication.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
+  formulaires de tickets, modèle de pull request, Dependabot pour les GitHub Actions.
+- Exemples de rapports anonymisés dans `docs/exemples/`, générés par `tools/New-TKSampleReports.ps1`
+  et vérifiés par un test (à jour, sans donnée réelle).
+- Paquet pour clé USB : `tools/New-TKPackage.ps1` produit `dist/TechKnife-<version>.zip` et `SHA256SUMS`,
+  avec contrôles de taille, de noms FAT32 et de longueur des chemins.
+- Version lue dans le fichier `VERSION` (source unique).
+- Publication préparée : workflow `release.yml` (brouillon de version, attestation de provenance),
+  scan des secrets par gitleaks sur tout l'historique, en CI et dans `tools/check.sh`.
 - Lien diagnostic → correction → vérification (DEC-019) : `New-TKCheck -Remediation`, 7e argument de
   `tk_check`, touche `C` du récapitulatif (simulation, application confirmée, revérification du seul point
   concerné avec l'état avant et après au journal), colonne « Correction disponible » du catalogue.
@@ -55,3 +75,6 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
   `-Module`/`--module`, modules en processus enfant.
 - Modules « Fiche système » Windows et Linux (lecture seule) et modèles de module commentés.
 - Outillage qualité : PSScriptAnalyzer, shellcheck, Pester 6, bats, CI GitHub Actions (5.1 et 7).
+
+[Non publié]: https://github.com/IbnWalid/TechKnife/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/IbnWalid/TechKnife/releases/tag/v0.1.0
