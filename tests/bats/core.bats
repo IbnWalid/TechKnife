@@ -249,8 +249,8 @@ definir_session() {
 @test "tk_run : réussite partielle signalée par la fonction lancée (TK_RUN_PARTIEL), code 0, journal et résumé le disent" {
   tk_init_env "$TK_TEST_ROOT"
   reinitialiser_en_partie() { TK_RUN_PARTIEL="une clé protégée a été refusée"; return 0; }
+  # Code 0 attendu : sinon bats arrête le test ici.
   TK_FORCE=1 tk_run "Réinitialiser" reinitialiser_en_partie > /dev/null 2>&1
-  [ "$?" -eq 0 ]
   [ "$TK_RUN_STATUT" = "Partiel" ]
   run cat "$(journal_intervention)"
   [[ "$output" == *'"resultat":"Réussite partielle - non fait : une clé protégée a été refusée"'* ]]
