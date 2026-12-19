@@ -219,6 +219,10 @@ tk_confirm() {
 # tk_run <description> <commande> [arguments...]
 # TK_DRY_RUN=1 : n'exécute rien, journalise « Simulation ». Sinon : confirmation
 # (code 2 si refus), exécution directe de "$@" (sans eval), journal « Modification ».
+# Réussite partielle : une fonction lancée par tk_run met dans TK_RUN_PARTIEL ce qu'elle
+# n'a pas pu faire ; tk_run renvoie 0 et journalise « Réussite partielle - non fait : … ».
+# TK_RUN_STATUT vaut ensuite Simulé, Annulé, Réussi, Partiel ou Échec.
+# shellcheck disable=SC2034 # TK_RUN_STATUT est lu par les modules, pas dans ce fichier.
 tk_run() {
   local description="${1:?tk_run : description requise}"
   shift
@@ -227,24 +231,34 @@ tk_run() {
     return 1
   fi
   local cible="${1##*/}"
+  TK_RUN_PARTIEL=""
   if [[ "${TK_DRY_RUN:-0}" == "1" ]]; then
+    TK_RUN_STATUT="Simulé"
     tk_log INFO "[SIMULATION] ${description} : rien n'est exécuté."
     tk_intervention "$description" "$cible" Simulation "Non exécuté (simulation)"
     return 0
   fi
   if ! tk_confirm "Confirmer : ${description} ?"; then
+    TK_RUN_STATUT="Annulé"
     tk_log INFO "Action annulée : ${description}"
     return 2
   fi
   local code=0
   "$@" || code=$?
-  if [[ $code -eq 0 ]]; then
+  TK_RUN_STATUT="Réussi"
+  if [[ $code -eq 0 && -n "${TK_RUN_PARTIEL:-}" ]]; then
+    TK_RUN_STATUT="Partiel"
+    tk_log WARNING "${description} : réussite partielle - non fait : ${TK_RUN_PARTIEL}."
+    tk_intervention "$description" "$cible" Modification "Réussite partielle - non fait : ${TK_RUN_PARTIEL}"
+  elif [[ $code -eq 0 ]]; then
     tk_log SUCCESS "${description} : réussi."
     tk_intervention "$description" "$cible" Modification "Réussi"
   else
+    TK_RUN_STATUT="Échec"
     tk_log ERROR "${description} : échec (code ${code})."
     tk_intervention "$description" "$cible" Modification "Échec (code ${code})"
   fi
+  TK_RUN_PARTIEL=""
   return "$code"
 }
 
@@ -385,7 +399,11 @@ tk_export_intervention() {
     machine="$(_tk_json_field "${lignes[0]}" machine)"
     utilisateur="$(_tk_json_field "${lignes[0]}" utilisateur)"
   fi
-  local type titre ligne horodatage n
+  local type titre ligne horodatage n partielles=0
+  for ligne in "${lignes[@]}"; do
+    [[ "$(_tk_json_field "$ligne" type)" == "Modification" && "$(_tk_json_field "$ligne" resultat)" == "Réussite partielle"* ]] &&
+      partielles=$((partielles + 1))
+  done
   {
     printf "Journal d'intervention TechKnife\n"
     printf 'Machine : %s - Utilisateur : %s\n' "$machine" "$utilisateur"
@@ -397,6 +415,9 @@ tk_export_intervention() {
         Simulation) titre="Ce qui a été seulement simulé" ;;
       esac
       printf '\n%s\n%s\n' "$titre" "$(printf '%*s' "${#titre}" '' | tr ' ' '-')"
+      if [[ "$type" == "Modification" && $partielles -gt 0 ]]; then
+        printf "Attention : %d action(s) n'ont réussi qu'en partie. Ce qui n'a pas été fait est indiqué après « non fait ».\n" "$partielles"
+      fi
       n=0
       for ligne in "${lignes[@]}"; do
         [[ "$(_tk_json_field "$ligne" type)" == "$type" ]] || continue

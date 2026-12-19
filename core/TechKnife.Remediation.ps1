@@ -526,6 +526,7 @@ function Invoke-TKRemediation {
         # 4. Étapes
         $bilan = @()
         $echec = $false
+        $partiel = $false
         $arret = $false
         $execute = $false
         foreach ($etape in $Plan.Steps) {
@@ -562,6 +563,14 @@ function Invoke-TKRemediation {
                 if ($r.Summary) {
                     $texte += " : $($r.Summary)"
                 }
+                if ($r.Status -eq 'Partiel') {
+                    $partiel = $true
+                    $texte = 'Réussite partielle'
+                    if ($r.Summary) {
+                        $texte += " : $($r.Summary)"
+                    }
+                    $texte += " - non fait : $($r.Detail)"
+                }
                 if (-not $r.Success) {
                     $texte = "Échec : $($r.Error)"
                     $echec = $true
@@ -596,13 +605,16 @@ function Invoke-TKRemediation {
 
         if ($Report -ne 'None') {
             $fichiers = New-TKRemediationReport -Plan $Plan -Steps $bilan -Before $avant -After $apres -Comparison $comparaison `
-                -Failed:$echec -DryRun:$DryRun -Format $Report -Confirm:$false
+                -Failed:$echec -Partial:$partiel -DryRun:$DryRun -Format $Report -Confirm:$false
             foreach ($f in $fichiers) {
                 Write-TKLog -Level Info -Message "Rapport : $($f.FullName)"
             }
         }
         if ($echec) {
             return 1
+        }
+        if ($partiel) {
+            Write-TKLog -Level Warning -Message 'Correction appliquée avec une réussite partielle : voir le détail ci-dessus, puis revérifier.'
         }
         return 0
     }
@@ -636,6 +648,8 @@ function New-TKRemediationReport {
 
         [switch] $Failed,
 
+        [switch] $Partial,
+
         [switch] $DryRun,
 
         [string] $Format = 'Html'
@@ -651,6 +665,10 @@ function New-TKRemediationReport {
     elseif ($Failed) {
         $statut = 'Attention'
         $resume = 'Au moins une étape a échoué : voir le détail.'
+    }
+    elseif ($Partial) {
+        $statut = 'Attention'
+        $resume = 'Correction appliquée en partie : une étape n''a pas tout fait (voir le détail). La revérification dira si le problème est réglé.'
     }
     $sections = @(@{ Title = 'Étapes'; Summary = $resume; Data = $Steps; Status = $statut })
     if ($Before) {

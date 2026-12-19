@@ -501,6 +501,12 @@ function Export-TKIntervention {
         $utilisateur = [string] $entrees[0].utilisateur
     }
     $date = Get-Date -Format 'dd/MM/yyyy HH:mm'
+    # Actions réussies en partie : signalées en tête de « Ce qui a été modifié ».
+    $partielles = @($entrees | Where-Object { $_.type -eq 'Modification' -and ([string] $_.resultat) -like 'Réussite partielle*' }).Count
+    $avertissement = ''
+    if ($partielles -gt 0) {
+        $avertissement = "Attention : $partielles action(s) n'ont réussi qu'en partie. Ce qui n'a pas été fait est indiqué après « non fait »."
+    }
 
     # Heure HH:mm:ss : ConvertFrom-Json renvoie une chaîne en 5.1, un DateTime en 7.
     $heureDe = {
@@ -528,6 +534,9 @@ function Export-TKIntervention {
             if ($selection.Count -eq 0) {
                 $lignes.Add('Rien.')
             }
+            if ($categorie.Type -eq 'Modification' -and $avertissement) {
+                $lignes.Add($avertissement)
+            }
             foreach ($e in $selection) {
                 $heure = & $heureDe $e.horodatage
                 $lignes.Add("- $heure : $($e.action) - $($e.cible) - $($e.resultat) ($($e.module))")
@@ -545,7 +554,7 @@ function Export-TKIntervention {
         $null = $sb.AppendLine('<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:900px;margin:2em auto;color:#222}' +
             'h1{font-size:1.5em}h2{font-size:1.15em;border-bottom:1px solid #999;margin-top:1.6em}' +
             'table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}' +
-            '.meta{color:#555}@media print{body{margin:0}}</style>')
+            '.meta{color:#555}.partiel{color:#8a5a00}@media print{body{margin:0}}</style>')
         $null = $sb.AppendLine('</head><body>')
         $null = $sb.AppendLine('<h1>Journal d''intervention TechKnife</h1>')
         $null = $sb.AppendLine('<p class="meta">Machine : ' + (& $enc $machine) + ' - Utilisateur : ' + (& $enc $utilisateur) +
@@ -557,6 +566,9 @@ function Export-TKIntervention {
             if ($selection.Count -eq 0) {
                 $null = $sb.AppendLine('<p>Rien.</p>')
                 continue
+            }
+            if ($categorie.Type -eq 'Modification' -and $avertissement) {
+                $null = $sb.AppendLine('<p class="partiel"><strong>' + (& $enc $avertissement) + '</strong></p>')
             }
             $null = $sb.AppendLine('<table><tr><th>Heure</th><th>Action</th><th>Cible</th><th>Résultat</th><th>Module</th></tr>')
             foreach ($e in $selection) {
@@ -904,8 +916,12 @@ function Invoke-TKAction {
     .PARAMETER Force
         Exécute sans demander de confirmation.
     .OUTPUTS
-        Objet : Description, Executed, Success, Error, Summary. Summary est la phrase de bilan
-        du script, s'il renvoie un objet avec une propriété « Resume » ; elle est journalisée.
+        Objet : Description, Executed, Success, Status, Error, Summary, Detail.
+        Status : Simulé, Annulé, Réussi, Partiel ou Échec. Summary est la phrase de bilan du
+        script, s'il renvoie un objet avec une propriété « Resume » ; elle est journalisée.
+        Réussite partielle : le script renvoie aussi une propriété « Partiel » qui dit ce qui
+        n'a pas pu être fait. Success reste vrai (la suite peut continuer), Status vaut
+        « Partiel », Detail reprend ce texte, et le journal écrit « Réussite partielle ».
     .EXAMPLE
         Invoke-TKAction -Description 'Vider le cache DNS' -Cible 'Client DNS' -ScriptBlock { Clear-DnsClientCache } -DryRun
     #>
@@ -931,20 +947,24 @@ function Invoke-TKAction {
         Description = $Description
         Executed    = $false
         Success     = $false
+        Status      = 'Échec'
         Error       = $null
         Summary     = ''
+        Detail      = ''
     }
 
     if ($DryRun) {
         Write-TKLog -Level Info -Message "[SIMULATION] $Description : rien n'est exécuté."
         Write-TKIntervention -Action $Description -Cible $Cible -Type Simulation -Resultat 'Non exécuté (simulation)'
         $resultat.Success = $true
+        $resultat.Status = 'Simulé'
         return $resultat
     }
 
     if (-not (Confirm-TKAction -Message "Confirmer : $Description ?" -Force:$Force)) {
         Write-TKLog -Level Info -Message "Action annulée : $Description"
         $resultat.Error = 'Action annulée par l''utilisateur.'
+        $resultat.Status = 'Annulé'
         return $resultat
     }
 
@@ -958,9 +978,18 @@ function Invoke-TKAction {
         }
         else {
             $resultat.Success = $true
-            $bilan = @($flux | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['Resume'] }) | Select-Object -Last 1
+            $resultat.Status = 'Réussi'
+            $bilan = @($flux | Where-Object {
+                    $_ -is [pscustomobject] -and ($_.PSObject.Properties['Resume'] -or $_.PSObject.Properties['Partiel'])
+                }) | Select-Object -Last 1
             if ($bilan) {
-                $resultat.Summary = [string] $bilan.Resume
+                if ($bilan.PSObject.Properties['Resume']) {
+                    $resultat.Summary = [string] $bilan.Resume
+                }
+                if ($bilan.PSObject.Properties['Partiel'] -and [string] $bilan.Partiel) {
+                    $resultat.Status = 'Partiel'
+                    $resultat.Detail = [string] $bilan.Partiel
+                }
             }
         }
     }
@@ -968,7 +997,16 @@ function Invoke-TKAction {
         $resultat.Error = $_.Exception.Message
     }
 
-    if ($resultat.Success) {
+    if ($resultat.Status -eq 'Partiel') {
+        $texte = 'Réussite partielle'
+        if ($resultat.Summary) {
+            $texte += " : $($resultat.Summary)"
+        }
+        $texte += " - non fait : $($resultat.Detail)"
+        Write-TKLog -Level Warning -Message "$Description : $($texte.Substring(0, 1).ToLowerInvariant() + $texte.Substring(1))."
+        Write-TKIntervention -Action $Description -Cible $Cible -Type Modification -Resultat $texte
+    }
+    elseif ($resultat.Success) {
         $texte = 'Réussi'
         if ($resultat.Summary) {
             $texte = "Réussi : $($resultat.Summary)"

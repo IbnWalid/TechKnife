@@ -68,6 +68,8 @@ Describe 'Réinitialiser la pile réseau' {
         $script:Codes['netsh.exe int ip reset'] = 1
         $script:Sorties['netsh.exe int ip reset'] = @('Réinitialisation de Interface, OK !', 'Réinitialisation de , échec.', 'Accès refusé.')
         Invoke-TKNetworkStack -Force -Report None | Should -Be 0
+        $r = Invoke-TKNetshReset -Arguments @('int', 'ip', 'reset')
+        $r.Partiel | Should -Match 'Accès refusé'
         $script:Sorties['netsh.exe int ip reset'] = @('Accès refusé.')
         Invoke-TKNetworkStack -Force -Report None | Should -Be 1
         $script:Appels[-1] | Should -Be 'dns'
