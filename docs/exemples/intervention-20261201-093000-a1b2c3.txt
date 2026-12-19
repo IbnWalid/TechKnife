@@ -1,0 +1,16 @@
+Journal d'intervention TechKnife
+Machine : PC-DEMO-01 - Utilisateur : technicien
+Session : 20261201-093000-a1b2c3 - Résumé établi le 01/12/2026 09:30
+
+Ce qui a été consulté
+---------------------
+- 09:31:12 : Bilan rapide : 12 vérifications (1 critique, 2 à surveiller) - PC-DEMO-01 - OK (Bilan rapide)
+- 09:34:09 : État après correction : Résolution de noms Internet - example.com - OK : résolu en 38 ms (Clear-TKDnsCache)
+
+Ce qui a été modifié
+--------------------
+- 09:34:05 : Vider le cache DNS du poste - Cache DNS - Réussi : cache DNS vidé (184 entrées) (Clear-TKDnsCache)
+
+Ce qui a été seulement simulé
+-----------------------------
+- 09:33:40 : Vider le cache DNS du poste - Cache DNS - Simulé : rien n'a été modifié (Clear-TKDnsCache)
