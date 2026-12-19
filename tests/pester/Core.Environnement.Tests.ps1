@@ -20,15 +20,28 @@ AfterAll {
     Remove-Module -Name TechKnife.Core -ErrorAction SilentlyContinue
 }
 
-Describe 'TechKnife.Core' {
-    It 'déclare la version 0.1.0' {
-        InModuleScope TechKnife.Core { $script:TKVersion } | Should -Be '0.1.0'
-    }
-}
-
 Describe 'Get-TKVersion' {
-    It 'renvoie la version du socle' {
-        Get-TKVersion | Should -Be '0.1.0'
+    BeforeAll {
+        $script:FichierVersion = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'VERSION'
+    }
+
+    It 'lit la version dans le fichier VERSION (source unique)' {
+        $attendu = ([System.IO.File]::ReadAllText($script:FichierVersion)).Trim()
+        $attendu | Should -Match '^\d+\.\d+\.\d+$'
+        Get-TKVersion | Should -Be $attendu
+    }
+
+    It 'renvoie « inconnue » si le fichier VERSION manque ou est invalide' {
+        $racine = Join-Path $TestDrive 'sans-version'
+        $null = New-Item -ItemType Directory -Path $racine -Force
+        InModuleScope TechKnife.Core -Parameters @{ Racine = $racine } {
+            param($Racine)
+            Read-TKVersionFile -Root $Racine | Should -Be 'inconnue'
+            Set-Content -LiteralPath (Join-Path $Racine 'VERSION') -Value 'pas une version'
+            Read-TKVersionFile -Root $Racine | Should -Be 'inconnue'
+            Set-Content -LiteralPath (Join-Path $Racine 'VERSION') -Value " 2.3.4 `r`n"
+            Read-TKVersionFile -Root $Racine | Should -Be '2.3.4'
+        }
     }
 }
 

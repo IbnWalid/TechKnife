@@ -357,9 +357,23 @@ entete_valide() {
   [ "$modifie" = "true" ]
 }
 
-@test "tk_version affiche la version" {
+@test "tk_version lit la version dans le fichier VERSION (source unique)" {
   run tk_version
-  [ "$output" = "0.1.0" ]
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(tr -d '[:space:]' < "$BATS_TEST_DIRNAME/../../VERSION")" ]
+}
+
+@test "tk_read_version : fichier absent ou invalide → inconnue" {
+  local racine="$BATS_TEST_TMPDIR/sans-version"
+  mkdir -p "$racine"
+  run tk_read_version "$racine"
+  [ "$output" = "inconnue" ]
+  printf 'pas une version\n' > "$racine/VERSION"
+  run tk_read_version "$racine"
+  [ "$output" = "inconnue" ]
+  printf ' 2.3.4 \r\n' > "$racine/VERSION"
+  run tk_read_version "$racine"
+  [ "$output" = "2.3.4" ]
 }
 
 # --- tk_export_intervention --------------------------------------------------
