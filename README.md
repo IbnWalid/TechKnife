@@ -1,31 +1,34 @@
 # TechKnife
 
 [![CI](https://github.com/IbnWalid/TechKnife/actions/workflows/ci.yml/badge.svg)](https://github.com/IbnWalid/TechKnife/actions/workflows/ci.yml)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+![Windows PowerShell 5.1 et PowerShell 7](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-5391FE.svg)
+![Bash 4+](https://img.shields.io/badge/Bash-4%2B-4EAA25.svg)
 
-Boîte à outils portable pour techniciens et techniciennes N1/N2, en PowerShell (Windows) et Bash (Linux).
-TechKnife se lance depuis une clé USB, n'installe rien, simule avant de modifier et dit au client,
-en clair, ce qui a été consulté et ce qui a été modifié sur sa machine.
+**Boîte à outils de diagnostic et de dépannage pour techniciens et techniciennes N1/N2, qui tient sur
+une clé USB.** TechKnife explique en français clair ce qui ne va pas sur un poste Windows ou un serveur
+Linux, propose une correction, la simule, l'applique seulement après confirmation, puis remet au client
+le détail de ce qui a été consulté et modifié.
 
-## Pour qui
-
-- Techniciens de proximité ou en itinérance qui interviennent chez des clients (PME, particuliers).
-- Toute personne qui veut un diagnostic rapide et lisible, sans outil à installer.
+| | |
+|---|---|
+| **Ce qu'il fait** | 12 diagnostics (88 vérifications), 11 corrections, un bilan rapide en un seul rapport HTML imprimable |
+| **Pour qui** | Techniciens de proximité, support N1/N2, admins de PME qui interviennent chez des clients |
+| **Comment le lancer** | Double-clic sur `Launch.cmd` (Windows) ou `bash launch.sh` (Linux), depuis la clé : rien à installer |
+| **Pourquoi c'est sûr** | Lecture seule par défaut ; toute modification est simulée puis confirmée ; tout est noté dans un journal remis au client ; code lisible, testé, sans téléchargement |
 
 ## Démarrage en 3 étapes
 
-### Windows (10/11, Server 2016+, Windows PowerShell 5.1 inclus)
+1. **Téléchargez** le zip de la dernière version (page *Releases*), **vérifiez** sa somme SHA-256 et
+   extrayez-le sur une clé USB exFAT ou FAT32 : [installation sur clé USB](docs/installation-cle-usb.md).
+2. **Lancez** TechKnife sur la machine à dépanner :
+   - Windows 10/11 ou Server 2016+ : double-clic sur `Launch.cmd` (Windows PowerShell 5.1, déjà présent) ;
+   - Debian/Ubuntu : `bash launch.sh` (toujours avec `bash` : la FAT ne garde pas le droit d'exécution).
+3. **Choisissez** `0` pour le bilan rapide, ou un module par son numéro. `S` active la simulation,
+   `?` affiche l'aide, `Q` quitte en proposant le résumé pour le client.
 
-1. Copiez le dossier `TechKnife` sur une clé USB (FAT32, exFAT ou NTFS).
-2. Double-cliquez sur `Launch.cmd` (ou lancez `.\Launch.ps1` dans PowerShell).
-3. Choisissez un module par son numéro ; `S` active la simulation, `?` affiche l'aide, `Q` quitte.
-
-Sans menu : `.\Launch.ps1 -List` pour la liste, `.\Launch.ps1 -Module Get-TKSystemInfo -DryRun` pour un module.
-
-### Linux (Debian/Ubuntu, Bash 4+)
-
-1. Copiez le dossier `TechKnife` sur la machine ou montez la clé USB.
-2. Lancez `bash launch.sh` (toujours avec `bash` : la FAT ne conserve pas le droit d'exécution).
-3. Choisissez un module ; `bash launch.sh --list` et `bash launch.sh --module tk-system-info --dry-run` fonctionnent aussi.
+Sans menu : `.\Launch.ps1 -List`, `.\Launch.ps1 -QuickScan`, `.\Launch.ps1 -Module Clear-TKDnsCache -DryRun` ;
+sous Linux `bash launch.sh --list`, `bash launch.sh --module tk-system-info`.
 
 ## À quoi ça ressemble
 
@@ -45,14 +48,24 @@ Les exemples sont produits par les vraies fonctions de TechKnife, à partir de d
   Les corrections n'effacent rien hors des dossiers prévus, ne suivent aucun lien ni jonction,
   et ne redémarrent jamais la machine.
 - **Journal d'intervention** : chaque consultation, modification ou simulation est notée dans
-  `logs/intervention-<session>.jsonl` (une ligne JSON par action). En quittant le menu Windows,
-  TechKnife propose un résumé lisible par le client (HTML ou texte) en trois parties :
-  ce qui a été consulté, ce qui a été modifié, ce qui a été seulement simulé.
-- **Un module qui plante ne fait jamais tomber le launcher** : chaque module tourne dans un processus séparé.
+  `logs/intervention-<session>.jsonl`. En quittant, TechKnife propose un résumé lisible par le client
+  (HTML ou texte) : ce qui a été consulté, modifié, seulement simulé, et ce qui n'a réussi qu'en partie.
 - **Rien n'est laissé chez le client** à part ce que le technicien choisit d'y écrire. Si la clé est en
-  lecture seule, journaux et rapports vont dans un sous-dossier `TechKnife` du dossier temporaire
-  (le chemin est affiché).
-- **Rapports autonomes** : HTML sans JavaScript ni ressource externe, imprimable, toutes les valeurs échappées.
+  lecture seule, journaux et rapports vont dans le dossier temporaire (chemin affiché), puis TechKnife
+  propose de le supprimer.
+- **Un module qui plante ne fait jamais tomber le launcher** : chaque module tourne dans un processus séparé.
+- **Défensif, jamais offensif** : aucun téléchargement, aucun code obfusqué, aucune désactivation d'antivirus
+  ou de pare-feu, aucune collecte d'identifiants. Voir la FAQ [« Est-ce un outil de piratage ? »](docs/faq.md#est-ce-un-outil-de-piratage-).
+- **Vérifié** : plus de 650 tests (Pester et bats) sous Windows PowerShell 5.1, PowerShell 7 et Bash ;
+  scan des secrets sur tout l'historique ; versions publiées avec somme SHA-256 et attestation de provenance.
+
+**Usage responsable** : n'utilisez TechKnife qu'avec l'accord du propriétaire du système, et remettez-lui
+le journal d'intervention. Les journaux contiennent le nom de la machine et de l'utilisateur : la
+[charte d'usage responsable](docs/usage-responsable.md) dit où ils sont, combien de temps les garder et
+comment les supprimer. Les diagnostics réseau ne contactent que la passerelle, les serveurs DNS configurés
+et `example.com`. La future vérification des ports ne devra viser que des réseaux dont vous êtes
+responsable ou avec une autorisation écrite : par défaut la machine locale, avec un bandeau d'autorisation
+et une confirmation.
 
 ## Modules inclus
 
@@ -102,49 +115,49 @@ montrer l'état avant et après. Chaque correction est décrite (risque, retour 
 un seul rapport (résumé pour le dirigeant, points critiques, points à surveiller, détail).
 
 Marqueurs du menu : `[N1]`/`[N2]` niveau, `[ADMIN]` droits administrateur requis, `[MODIFIE]` peut modifier le système.
-Mode d'emploi complet : [guide utilisateur](docs/guide-utilisateur.md).
+Mode d'emploi complet : [guide utilisateur](docs/guide-utilisateur.md). Exemple de déroulé : [sortie console](docs/exemples/sortie-console.md).
 
-## Usage responsable
+## Documentation
 
-Les diagnostics réseau ne contactent que la passerelle, les serveurs DNS configurés et `example.com` (résolution, port 443). Les
-fonctions de vérification des ports et de découverte réseau (à venir) ne devront être utilisées que
-sur des réseaux dont vous êtes responsable ou avec une autorisation écrite. Elles cibleront par défaut la
-machine locale, afficheront un bandeau d'autorisation et demanderont une confirmation.
+| Pour | Document |
+|---|---|
+| Utiliser TechKnife | [Guide utilisateur](docs/guide-utilisateur.md) · [Installation sur clé USB](docs/installation-cle-usb.md) · [FAQ](docs/faq.md) |
+| Savoir ce qui est vérifié ou corrigé | [Catalogue des vérifications](docs/catalogue-des-verifications.md) · [Corrections](docs/corrections.md) |
+| Intervenir en confiance | [Charte d'usage responsable](docs/usage-responsable.md) · [Politique de sécurité](SECURITY.md) |
+| Contribuer | [Contribuer](CONTRIBUTING.md) · [Créer un module](docs/creer-un-module.md) · [Architecture](docs/architecture.md) · [Décisions techniques](docs/decisions.md) · [Développement](docs/developpement.md) |
+| Suivre le projet | [Journal des modifications](CHANGELOG.md) · [Feuille de route](ROADMAP.md) · [Code de conduite](CODE_OF_CONDUCT.md) |
 
 ## Créer un module
 
-Copiez `templates/Module-Template.ps1` ou `templates/module-template.sh` dans `modules/<catégorie>/` et
-adaptez l'en-tête `.TOOLKIT` : le launcher le découvre tout seul, sans modification.
-Une correction décrit son plan (étapes, impact, mesure, retour en arrière) et le confie à
-`Invoke-TKRemediation` (ou aux fonctions `tk_plan`, `tk_plan_confirm`, `tk_run` en Bash). Un test de
-contrat contrôle automatiquement chaque nouvelle correction (voir `modules/correction/` et DEC-021).
-Les modèles sont commentés et respectent le contrat (paramètres `-DryRun`, `-Force`, `-Report`, codes retour
-0 / 1 / 2, journal d'intervention). Le launcher transmet au module `TK_SESSION_ID`, `TK_ROOT`, `TK_MODULE`
-et `TK_DRY_RUN`.
+Ajouter un outil, c'est déposer **un fichier** dans `modules/<catégorie>/`, avec un en-tête `.TOOLKIT` :
+le launcher le découvre tout seul, sans modification. Le guide [Créer un module](docs/creer-un-module.md)
+propose deux tutoriels pas à pas (un diagnostic, une correction), dont le code est testé.
 
 ## Structure
 
 ```
 Launch.cmd, Launch.ps1   launcher Windows
 launch.sh                launcher Linux
+VERSION                  numéro de version (source unique)
 core/                    socle PowerShell (TechKnife.Core.psm1) et Bash (techknife-core.sh)
 modules/<catégorie>/     modules découverts automatiquement
-templates/               modèles de module
-logs/, reports/          créés à l'exécution (non versionnés)
-tests/, tools/           tests Pester et bats, vérification, génération du catalogue
 config/                  seuils réglables (seuils.psd1 Windows, seuils.conf Linux)
-docs/                    guide utilisateur, catalogue (généré), corrections, FAQ, décisions
+templates/               modèles de module
+docs/                    documentation, exemples de rapports
+tests/, tools/           tests Pester et bats, vérification, paquet, génération du catalogue
+logs/, reports/          créés à l'exécution (non versionnés)
 ```
 
 ## Vérifier le code
 
 ```
-bash tools/check.sh           # shellcheck, bats, PSScriptAnalyzer, Pester (PowerShell 7)
-bash tools/test-windows.sh    # Pester sous Windows PowerShell 5.1 depuis WSL
+bash tools/check.sh           # shellcheck, bats, PSScriptAnalyzer, Pester (PowerShell 7), secrets
+bash tools/test-windows.sh    # Pester sous Windows PowerShell 5.1 et pwsh.exe, depuis WSL
+pwsh -NoProfile -File tools/New-TKPackage.ps1   # paquet dist/TechKnife-<version>.zip et SHA256SUMS
 ```
 
 Les mêmes scripts tournent en intégration continue (Windows PowerShell 5.1, PowerShell 7 sous Windows et Linux).
 
 ## Licence
 
-MIT, voir [LICENSE](LICENSE).
+MIT, voir [LICENSE](LICENSE). Outils et textes tiers : [THIRD_PARTY.md](THIRD_PARTY.md).
