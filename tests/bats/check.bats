@@ -17,6 +17,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"shellcheck"* ]]
   [[ "$output" == *"pester"* ]]
+  [[ "$output" == *"secrets"* ]]
 }
 
 @test "une seule étape demandée : seule cette étape apparaît au résumé" {

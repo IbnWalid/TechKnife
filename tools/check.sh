@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vérification du dépôt : shellcheck, bats, lint PowerShell, Pester.
+# Vérification du dépôt : shellcheck, bats, lint PowerShell, Pester, scan des secrets.
 # Sans argument : toutes les étapes. Avec arguments : seulement celles nommées
 # (c'est ainsi que la CI appelle chaque étape dans son propre job).
 # Toutes les étapes demandées sont lancées, même si l'une échoue ; résumé à la fin.
@@ -7,7 +7,7 @@
 set -uo pipefail
 
 RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ETAPES_CONNUES=(shellcheck bats lint pester)
+ETAPES_CONNUES=(shellcheck bats lint pester secrets)
 declare -a ETAPES=()
 declare -a STATUTS=()
 
@@ -20,6 +20,8 @@ Usage : bash tools/check.sh [étape...]
   bats         tests Bash (tests/bats)
   lint         PSScriptAnalyzer via tools/Invoke-Lint.ps1
   pester       tests Pester via tools/Invoke-Tests.ps1
+  secrets      gitleaks sur tout l'historique git via tools/secrets.sh
+               (première fois : bash tools/secrets.sh --install)
 AIDE
 }
 
@@ -36,6 +38,7 @@ prerequis_etape() {
     shellcheck) echo "shellcheck" ;;
     bats) echo "bats" ;;
     lint | pester) echo "pwsh" ;;
+    secrets) echo "git" ;;
   esac
 }
 
@@ -77,6 +80,10 @@ etape_lint() {
 
 etape_pester() {
   pwsh -NoProfile -File "$RACINE/tools/Invoke-Tests.ps1"
+}
+
+etape_secrets() {
+  bash "$RACINE/tools/secrets.sh"
 }
 
 main() {

@@ -114,6 +114,8 @@ Chaque décision est détaillée dans le [journal des décisions](decisions.md) 
 | [DEC-020](decisions.md#dec-020--bilan-rapide-adapté-aux-serveurs) | Bilan rapide adapté aux serveurs |
 | [DEC-021](decisions.md#dec-021--un-moteur-commun-et-un-contrat-testé-pour-les-corrections) | Moteur commun et contrat des corrections |
 | [DEC-022](decisions.md#dec-022--réussite-partielle-et-revérification-dune-correction-lancée-seule) | Réussite partielle, revérification d'une correction seule |
+| [DEC-023](decisions.md#dec-023--paquet-usb--liste-blanche-et-octets-copiés-tels-quels) | Paquet USB : liste blanche, octets préservés |
+| [DEC-024](decisions.md#dec-024--publication-en-brouillon-et-scan-des-secrets-par-le-binaire-gitleaks) | Publication en brouillon, scan des secrets |
 
 ## Ce que TechKnife ne fait jamais
 

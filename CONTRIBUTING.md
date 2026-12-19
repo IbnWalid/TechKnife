@@ -34,6 +34,7 @@ simulation et retour en arrière, une meilleure explication pour le client, un t
 | PSScriptAnalyzer | 1.25.0 | lint PowerShell |
 | shellcheck | 0.9.0 | lint Bash |
 | bats-core | 1.10.0 | tests Bash |
+| gitleaks | 8.30.1 | scan des secrets ; sous Linux x64 : `bash tools/secrets.sh --install` |
 
 Détails, et solution de secours si Pester n'est installé que pour 5.1 :
 [docs/developpement.md](docs/developpement.md).

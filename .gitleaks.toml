@@ -1,0 +1,8 @@
+# Configuration gitleaks pour TechKnife (scan des secrets : bash tools/secrets.sh).
+# Règles par défaut de gitleaks, appliquées à tout l'historique git.
+[extend]
+useDefault = true
+
+# Faux positifs autorisés : aucun à ce jour.
+# Toute exception ajoutée ici doit être justifiée par un commentaire (fichier, raison) et
+# rester la plus étroite possible (un chemin ou une valeur précise, jamais une règle entière).
