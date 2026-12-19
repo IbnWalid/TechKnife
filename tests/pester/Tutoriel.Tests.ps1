@@ -6,6 +6,8 @@
 BeforeAll {
     $script:Racine = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $script:Tutoriel = Join-Path (Join-Path $script:Racine 'docs') 'tutoriel'
+    # Une seule copie du core en mémoire, sinon Mock -ModuleName TechKnife.Core échoue.
+    Get-Module -Name TechKnife.Core | Remove-Module -Force
     . (Join-Path $script:Tutoriel 'Get-TKTutorialDiagnostic.ps1')
     $script:RacineOrigine = $env:TK_ROOT
 }
