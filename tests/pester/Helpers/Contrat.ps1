@@ -1,4 +1,4 @@
-﻿# Contrôle statique du contrat des modules de correction (CLAUDE.md, docs/decisions.md DEC-021).
+﻿# Contrôle statique du contrat des modules de correction (CONTRIBUTING.md, docs/decisions.md DEC-021).
 
 function Get-TKContratAnomalie {
     <#

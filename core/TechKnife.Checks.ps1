@@ -132,7 +132,7 @@ function Invoke-TKChecks {
         Objets TechKnife.Check.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '',
-        Justification = 'Nom imposé par la mission : exécute plusieurs vérifications.')]
+        Justification = 'Nom public du moteur de vérifications : exécute plusieurs vérifications.')]
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -349,7 +349,7 @@ function Show-TKCheckResults {
         N'affiche pas la ligne de récapitulatif.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '',
-        Justification = 'Nom imposé par la mission : affiche plusieurs résultats.')]
+        Justification = 'Nom public du moteur de vérifications : affiche plusieurs résultats.')]
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
