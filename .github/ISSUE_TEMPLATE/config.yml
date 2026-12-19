@@ -1,0 +1,9 @@
+# Formulaires de tickets TechKnife. Les failles de sécurité ne passent jamais par un ticket public.
+blank_issues_enabled: false
+contact_links:
+  - name: Signaler une faille de sécurité (en privé)
+    url: https://github.com/IbnWalid/TechKnife/security/advisories/new
+    about: Signalement privé, visible seulement des mainteneurs. Voir SECURITY.md.
+  - name: Charte d'usage responsable
+    url: https://github.com/IbnWalid/TechKnife/blob/main/docs/usage-responsable.md
+    about: Autorisation du client, transparence, données personnelles.

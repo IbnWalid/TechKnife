@@ -1,0 +1,23 @@
+name: Poser une question
+description: Une question sur l'utilisation de TechKnife ou sur un résultat.
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Avant de poser votre question, la réponse est peut-être dans :
+        le guide utilisateur (docs/guide-utilisateur.md), la FAQ (docs/faq.md)
+        ou le catalogue des vérifications (docs/catalogue-des-verifications.md).
+        **Anonymisez** tout extrait de rapport ou de journal.
+  - type: textarea
+    id: question
+    attributes:
+      label: Votre question
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de TechKnife et système
+      placeholder: "0.1.0, Windows 11"

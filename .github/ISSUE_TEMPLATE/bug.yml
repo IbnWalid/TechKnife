@@ -1,0 +1,88 @@
+name: Signaler un bug
+description: TechKnife ne se comporte pas comme prévu (erreur, résultat faux, message peu clair).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de signaler un problème.
+        **Faille de sécurité ?** N'ouvrez pas de ticket public : suivez SECURITY.md (signalement privé).
+        **Anonymisez tout ce que vous collez** : nom de machine → `PC-DEMO-01`, utilisateur → `technicien`,
+        domaine → `exemple.local`, adresses IP → `192.0.2.x`. Aucun nom de client.
+  - type: input
+    id: version
+    attributes:
+      label: Version de TechKnife
+      description: Affichée dans la bannière, ou contenu du fichier VERSION.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: systeme
+    attributes:
+      label: Système
+      options:
+        - Windows 11
+        - Windows 10
+        - Windows Server 2016 ou plus récent
+        - Debian ou Ubuntu
+        - Autre (préciser plus bas)
+    validations:
+      required: true
+  - type: input
+    id: powershell
+    attributes:
+      label: Version de PowerShell ou de Bash
+      description: "Windows : résultat de `$PSVersionTable.PSVersion`. Linux : `bash --version` (première ligne)."
+      placeholder: "5.1.19041.4648"
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Module concerné
+      description: Nom affiché dans le menu, ou nom du fichier.
+      placeholder: "Stockage et santé des disques (Get-TKStorageDiagnostic)"
+  - type: dropdown
+    id: droits
+    attributes:
+      label: Session
+      options:
+        - Utilisateur standard
+        - Administrateur (ou sudo)
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Lancer Launch.cmd
+        2. Choisir le module 4
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Résultat attendu, et résultat obtenu
+    validations:
+      required: true
+  - type: textarea
+    id: sortie
+    attributes:
+      label: Sortie de la console (anonymisée)
+      description: Copiez le texte affiché. Il sera mis en forme comme du code.
+      render: text
+  - type: textarea
+    id: journal
+    attributes:
+      label: Extrait du journal (anonymisé)
+      description: "Lignes utiles de `logs/techknife-*.log` ou de `logs/intervention-*.jsonl`, après anonymisation."
+      render: text
+  - type: checkboxes
+    id: anonymisation
+    attributes:
+      label: Vérification
+      options:
+        - label: J'ai retiré ou remplacé les noms de machine, d'utilisateur, de domaine, les adresses IP et tout nom de client.
+          required: true

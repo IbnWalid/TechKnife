@@ -1,0 +1,14 @@
+# Mises à jour des GitHub Actions épinglées par SHA (CI et publication).
+# Dependabot propose une demande de fusion qui met à jour le SHA et le commentaire de version.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dépendances"
