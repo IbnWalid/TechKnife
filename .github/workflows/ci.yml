@@ -5,6 +5,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Appelé par release.yml : la publication refait exactement les mêmes vérifications.
+  workflow_call:
 
 permissions:
   contents: read
@@ -14,6 +16,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secrets:
+    name: Secrets (gitleaks, tout l'historique)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Historique complet : un secret retiré depuis reste dans l'historique.
+          fetch-depth: 0
+          persist-credentials: false
+      # Binaire officiel épinglé (version et somme SHA-256 dans tools/secrets.sh), pas l'action GitHub.
+      - name: Installer gitleaks 8.30.1 (somme SHA-256 vérifiée)
+        run: bash tools/secrets.sh --install
+      - name: Scan des secrets
+        run: bash tools/check.sh secrets
+
   lint-shell:
     name: Lint Bash (shellcheck)
     # Image figée : les versions épinglées ci-dessous sont celles d'Ubuntu 24.04.

@@ -14,6 +14,7 @@ lisez plutôt le [guide utilisateur](guide-utilisateur.md). Pour ajouter un modu
 | PSScriptAnalyzer | 1.25.0 | lint PowerShell |
 | shellcheck | 0.9.0 | lint Bash |
 | bats-core | 1.10.0 | tests Bash |
+| gitleaks | 8.30.1 | scan des secrets (`bash tools/secrets.sh --install` sous Linux x64 : téléchargement de la version épinglée, somme SHA-256 vérifiée) |
 
 TechKnife lui-même n'a besoin d'aucun de ces outils pour fonctionner : ils ne servent qu'à le vérifier.
 
@@ -22,7 +23,7 @@ TechKnife lui-même n'a besoin d'aucun de ces outils pour fonctionner : ils ne s
 Les mêmes commandes tournent en local et dans l'intégration continue :
 
 ```
-bash tools/check.sh                          # tout : shellcheck, bats, lint, Pester (PowerShell 7)
+bash tools/check.sh                          # tout : shellcheck, bats, lint, Pester (PowerShell 7), secrets
 bash tools/check.sh shellcheck bats          # seulement certaines étapes
 pwsh -NoProfile -File tools/Invoke-Lint.ps1  # PSScriptAnalyzer seul
 pwsh -NoProfile -File tools/Invoke-Tests.ps1 # Pester seul (PowerShell 7)

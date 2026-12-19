@@ -1,0 +1,106 @@
+# Publication d'une version : préparée ici, jamais déclenchée sans action humaine.
+# Déclencheurs : un tag v* poussé par la personne qui publie, ou un lancement manuel.
+# Résultat : un BROUILLON de version (zip + SHA256SUMS + attestation de provenance),
+# relu puis publié à la main (docs/publier-une-version.md).
+name: Publication
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existant à publier (ex. v0.1.0)"
+        required: true
+        type: string
+
+# Aucun droit par défaut : chaque job demande seulement ce dont il a besoin.
+permissions: {}
+
+jobs:
+  verifier:
+    name: Vérifications complètes
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  paquet:
+    name: Construction du paquet
+    needs: verifier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Le tag correspond au fichier VERSION
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [[ "$TAG" != "v${version}" ]]; then
+            echo "::error::Le tag ${TAG} ne correspond pas à VERSION (${version})."
+            exit 1
+          fi
+      - name: Construire le paquet (zip et SHA256SUMS, contrôles FAT32)
+        shell: pwsh
+        run: ./tools/New-TKPackage.ps1
+      - name: Vérifier la somme
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquet
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publier:
+    name: Brouillon de version et attestation
+    needs: paquet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Seul job avec des droits d'écriture : brouillon de version et attestation de provenance.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquet
+          path: dist
+      - name: Attestation de provenance du zip
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/TechKnife-*.zip
+      - name: Notes de version (section du CHANGELOG)
+        run: |
+          version="${TAG#v}"
+          awk -v entete="## [${version}]" '
+            index($0, entete) == 1 { dedans = 1; next }
+            dedans && /^## \[/ { exit }
+            dedans && /^\[[^]]+\]: / { exit }
+            dedans { print }
+          ' CHANGELOG.md > notes.md
+          if [[ ! -s notes.md ]]; then
+            echo "::error::Section [${version}] absente du CHANGELOG."
+            exit 1
+          fi
+      - name: Créer le brouillon de version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" dist/TechKnife-*.zip dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "TechKnife ${TAG#v}" --notes-file notes.md
