@@ -105,7 +105,9 @@ try {
         foreach ($cle in @('module', 'action', 'cible', 'type', 'resultat')) {
             $complet[$cle] = $e[$cle]
         }
-        [pscustomobject] $complet | ConvertTo-Json -Depth 3 -Compress
+        # Windows PowerShell 5.1 écrit l'apostrophe « \u0027 », PowerShell 7 la laisse telle quelle :
+        # même JSON, mais un fichier identique quel que soit le moteur qui génère les exemples.
+        ([pscustomobject] $complet | ConvertTo-Json -Depth 3 -Compress).Replace('\u0027', "'")
     }
     $journal = Join-Path $environnement.LogDir ('intervention-' + $session + '.jsonl')
     [System.IO.File]::WriteAllText($journal, (($lignes -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
