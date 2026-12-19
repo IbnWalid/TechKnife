@@ -35,7 +35,7 @@ Chaque entrée : Pourquoi / Alternatives / Compromis.
 ## DEC-015 — Moteur de vérifications commun : constat, explication, conseil
 
 - **Pourquoi** : un technicien N1 veut savoir ce qui ne va pas, pourquoi, et quoi faire. Chaque module de diagnostic renvoie donc des vérifications au même format (`New-TKCheck` / `tk_check`) : statut (OK, Info, Attention, Critique, NonVerifie), constat, explication, conseils en étapes. `Invoke-TKChecks` isole chaque vérification : un plantage devient `NonVerifie` avec la raison, jamais une erreur rouge. Les seuils sont dans `config/seuils.psd1` et `config/seuils.conf` (mêmes noms, vérifiés par un test).
-- **Alternatives** : garder les « sections » de rapport de la mission 02 (inventaire sans conseil) ; un format libre par module (rendu et bilan impossibles à unifier).
+- **Alternatives** : garder les « sections » de rapport du premier socle (inventaire sans conseil) ; un format libre par module (rendu et bilan impossibles à unifier).
 - **Compromis** : les modules sont plus verbeux (chaque explication est écrite à la main). Le moteur vit dans `core/TechKnife.Checks.ps1`, chargé par le module du socle. Les résultats d'un module sont aussi écrits dans `logs/resultats-<module>-<session>.json` (ou `.tsv` en Bash) pour que le launcher affiche le récapitulatif et assemble le bilan rapide.
 
 ## DEC-016 — Diagnostics : lecture enveloppée, évaluation pure
